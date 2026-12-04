@@ -1,221 +1,324 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Little World — Just You & Me</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9fc6dc;font-family:Arial,sans-serif;touch-action:none}
-#game{position:fixed;inset:0}canvas{display:block;width:100%;height:100%}
-#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#17212b;color:white;z-index:20;text-align:center;padding:24px}
-#loading small{display:block;margin-top:10px;color:#cbd5e1}
-#hud{position:fixed;top:12px;left:12px;color:white;text-shadow:0 2px 5px #000;font-weight:bold;z-index:5;pointer-events:none}
-#hint{font-size:12px;font-weight:normal;margin-top:5px;max-width:230px;line-height:1.4}
-#controls{position:fixed;inset:0;z-index:6;pointer-events:none}
-#stick{position:absolute;left:20px;bottom:22px;width:126px;height:126px;border:2px solid #ffffff99;border-radius:50%;background:#10182055;pointer-events:auto;touch-action:none}
-#knob{position:absolute;width:52px;height:52px;left:35px;top:35px;border-radius:50%;background:#ffffffb8;border:2px solid white;pointer-events:none}
-.actions{position:absolute;right:15px;bottom:20px;display:grid;grid-template-columns:repeat(2,68px);gap:9px;pointer-events:auto}
-.actions button{height:55px;border:1px solid #ffffffaa;border-radius:16px;background:#17212bd9;color:white;font-weight:bold;font-size:11px;touch-action:none;user-select:none}
-.actions button:active,.actions button.pressed{background:#527b9d}
-#status{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);color:white;background:#111b;padding:7px 12px;border-radius:12px;font-size:11px;z-index:5;pointer-events:none;white-space:nowrap}
-@media(min-width:800px){#stick{width:140px;height:140px}#knob{left:42px;top:42px}.actions{right:28px;bottom:28px}}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#83b9d7;font-family:Arial,sans-serif}
+#game{position:fixed;inset:0}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#172c3b;color:white;text-align:center;z-index:10;padding:25px}
+#loading h2{font-size:25px}
+#hud{position:fixed;top:12px;left:12px;color:white;text-shadow:0 2px 5px #000;font-weight:bold;z-index:2}
+#hud small{display:block;margin-top:5px;font-weight:normal}
+#controls{position:fixed;inset:0;pointer-events:none;z-index:3}
+#stick{position:absolute;left:20px;bottom:25px;width:125px;height:125px;border-radius:50%;background:#ffffff38;border:2px solid #ffffff90;pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:36px;top:36px;width:50px;height:50px;border-radius:50%;background:#fff9;border:2px solid white}
+.btns{position:absolute;right:16px;bottom:22px;display:grid;grid-template-columns:repeat(2,72px);gap:10px;pointer-events:auto}
+button{height:58px;border:1px solid #ffffff99;border-radius:15px;background:#173c5cdd;color:white;font-size:12px;font-weight:bold;touch-action:none}
+button:active{background:#d18a32}
+#hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);color:white;font-size:11px;text-shadow:0 2px 4px black;white-space:nowrap}
 </style>
 </head>
 <body>
 <div id="game"></div>
-<div id="loading"><div><b>Little World</b><small>3D world load ho rahi hai…</small></div></div>
-<div id="hud">LITTLE WORLD ❤️<div id="hint">Joystick: chalen / steering • DRIVE: car mein baithen</div></div>
+<div id="loading"><div><h2>Little World ❤️</h2><p>3D world load ho raha hai...</p></div></div>
+<div id="hud">❤️ LITTLE WORLD<small id="status">Explore the world</small></div>
 <div id="controls">
-  <div id="stick"><div id="knob"></div></div>
-  <div class="actions">
-    <button id="jump">JUMP</button><button id="drive">DRIVE</button>
-    <button id="run">RUN</button><button id="home">HOME</button>
-    <button id="accelerate">ACCEL</button><button id="brake">BRAKE</button>
-  </div>
+ <div id="stick"><div id="knob"></div></div>
+ <div class="btns">
+  <button id="drive">DRIVE</button>
+  <button id="exit">EXIT CAR</button>
+  <button id="accelerate">ACCELERATE</button>
+  <button id="brake">BRAKE</button>
+  <button id="reset">RESET CAR</button>
+ </div>
+ <div id="hint">Joystick se camera/player direction move karein • DRIVE se car mein baithain</div>
 </div>
-<div id="status">3D world loading…</div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/128/three.min.js"></script>
 <script>
-(() => {
-'use strict';
-const status=document.getElementById('status'),loading=document.getElementById('loading');
-const hint=document.getElementById('hint');
-if(!window.THREE){status.textContent='Three.js load nahi hui — internet check karke refresh karein.';loading.innerHTML='<div><b>Little World</b><small>Internet on karke page refresh karein.</small></div>';return;}
+(function(){
+const loading=document.getElementById('loading');
+function loadThree(urls,index){
+ if(index>=urls.length){
+  loading.innerHTML='<div><h2>Little World</h2><p>3D library load nahi hui. Internet check karke page refresh karein.</p></div>';
+  return;
+ }
+ const s=document.createElement('script');
+ s.src=urls[index];
+ s.onload=startGame;
+ s.onerror=()=>loadThree(urls,index+1);
+ document.head.appendChild(s);
+}
+loadThree([
+ 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+ 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'
+]);
+
+function startGame(){
 try{
+const THREE=window.THREE;
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x9fc6dc);
-scene.fog=new THREE.Fog(0x9fc6dc,90,260);
-const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,600);
-const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;
+scene.background=new THREE.Color(0x8ec9e8);
+scene.fog=new THREE.Fog(0x8ec9e8,100,290);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 document.getElementById('game').appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xe5f2ff,0x64704f,1.9));
-const sun=new THREE.DirectionalLight(0xffedcf,1.25);sun.position.set(-40,70,30);scene.add(sun);
-const mat=(c,r=1)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
-const grass=mat(0x667b4d),road=mat(0x30363b),line=mat(0xe8e0c6),sidewalk=mat(0xaaa99e);
-function box(w,h,d,m,x,y,z,parent=scene){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o);return o;}
-function cylinder(rt,rb,h,m,x,y,z,n=10,parent=scene){const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,n),m);o.position.set(x,y,z);parent.add(o);return o;}
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,500),grass);ground.rotation.x=-Math.PI/2;ground.position.y=-.08;scene.add(ground);
-box(500,.12,18,road,0,0,0);box(18,.12,500,road,0,0,0);
-for(let x=-240;x<=240;x+=12)box(5,.025,.22,line,x,.075,0);
-for(let z=-240;z<=240;z+=12)box(.22,.025,5,line,0,.075,z);
-for(const s of [-1,1]){box(500,.18,2.5,sidewalk,0,.02,s*10.4);box(2.5,.18,500,sidewalk,s*10.4,.02,0);}
-const wallColors=[0xb9ad9b,0x9b9d99,0xc4b8a5,0x8e9694,0xd0c5b1,0x9c8e83];
-function building(x,z,w,d,h,color){
- const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
- box(w,h,d,mat(color),0,h/2,0,g);box(w+.5,.45,d+.5,mat(0x494b4a),0,h+.2,0,g);
- const wm=mat(0x40596a,.35),cols=Math.max(2,Math.floor(w/3));
- for(let ix=0;ix<cols;ix++)for(let iy=1;iy<h/3;iy++){
-  const win=new THREE.Mesh(new THREE.BoxGeometry(.9,1.1,.08),wm);
-  win.position.set(-w/2+(ix+.5)*w/cols,iy*2.6,-d/2-.045);g.add(win);
- }
- box(1.2,2.2,.12,mat(0x49372a),0,1.1,-d/2-.08,g);
-}
-for(let x=-48;x<=48;x+=18)for(const z of [-25,25])building(x,z,10,12,8+(Math.abs(x+z)%3)*3,wallColors[Math.abs(x+z)%wallColors.length]);
-for(let z=-48;z<=48;z+=18)for(const x of [-25,25])building(x,z,12,10,9+(Math.abs(x-z)%4)*2,wallColors[Math.abs(x-z)%wallColors.length]);
-function house(x,z,paint){
- const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
- box(9,5,8,mat(paint),0,2.5,0,g);
- const roof=new THREE.Mesh(new THREE.ConeGeometry(7.1,3.6,4),mat(0x55443a));roof.rotation.y=Math.PI/4;roof.position.y=6.7;g.add(roof);
- box(1.3,2.5,.12,mat(0x493326),0,1.25,-4.08,g);
- const wm=mat(0x426477,.3);for(const xx of [-2.5,2.5])box(1.5,1.4,.12,wm,xx,3,-4.1,g);
-}
-house(-42,-42,0xc4b69d);house(42,42,0xb8b09e);house(-42,42,0xc0aa91);house(42,-42,0xb3b8ad);
-const trunk=mat(0x55402d),leaves=[mat(0x3e6340),mat(0x4c7044),mat(0x536f45)];
-function tree(x,z,s=1){cylinder(.22*s,.32*s,2.4*s,trunk,x,1.2*s,z,7);const c=new THREE.Mesh(new THREE.SphereGeometry(1.5*s,7,6),leaves[Math.floor(Math.abs(x+z))%3]);c.position.set(x,3*s,z);scene.add(c);}
-for(let x=-70;x<=70;x+=12)for(const z of [-17,17])tree(x,z,.8+(Math.abs(x+z)%4)*.08);
-for(let z=-70;z<=70;z+=12)for(const x of [-17,17])tree(x,z,.9);
 
-// Basic people with animated legs
-const skin=mat(0xb98262),pants=mat(0x24272b),shoe=mat(0x17191b),hair=mat(0x211b18);
-function person(x,z,color=0x344b63){
- const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
- box(.8,1.15,.42,mat(color),0,1.55,0,g);
- const head=new THREE.Mesh(new THREE.SphereGeometry(.29,10,8),skin);head.position.y=2.38;g.add(head);
- const cap=new THREE.Mesh(new THREE.SphereGeometry(.3,10,6,0,Math.PI*2,0,Math.PI/2),hair);cap.position.y=2.48;g.add(cap);
- const legs=[];
- for(const side of [-1,1]){
-  const leg=box(.28,.82,.32,pants,side*.22,.55,0,g);legs.push(leg);
-  box(.22,.85,.25,skin,side*.53,1.55,0,g);
-  box(.3,.16,.45,shoe,side*.22,.12,-.06,g);
- }
- return{group:g,legs};
+scene.add(new THREE.HemisphereLight(0xffffff,0x687a55,1.5));
+const sun=new THREE.DirectionalLight(0xffffff,1.3);
+sun.position.set(-50,90,40);
+sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);
+scene.add(sun);
+
+function mat(color){return new THREE.MeshStandardMaterial({color,roughness:.85})}
+const grass=mat(0x6ca65b),road=mat(0x343b42),line=mat(0xf4e6a6);
+const concrete=mat(0xb9b9ad),white=mat(0xe8e3d7);
+function box(x,y,z,sx,sy,sz,material){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);
+ m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m;
 }
-const player=person(0,3,0x344b63),npcs=[];
-for(let i=0;i<18;i++){
- const a=i*2.399,r=24+(i%4)*5,p=person(Math.cos(a)*r,Math.sin(a)*r,[0x6c4540,0x3e5b4c,0x77705d,0x4b536b][i%4]);
- npcs.push({p,angle:a,radius:r,speed:.45+(i%5)*.07,phase:i});
+function ground(x,z,sx,sz,material){
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(sx,sz),material);
+ m.rotation.x=-Math.PI/2;m.position.set(x,0,z);m.receiveShadow=true;scene.add(m);return m;
+}
+ground(0,0,500,500,grass);
+
+// Roads: main crossing streets and village lanes
+ground(0,0,20,500,road);
+ground(0,0,500,20,road);
+ground(0,-85,12,150,road);
+ground(85,0,150,12,road);
+ground(-85,0,150,12,road);
+for(let i=-230;i<=230;i+=18){
+ box(0,.035,i,.25,.04,7,line);
+ box(i,.035,0,7,.04,.25,line);
+}
+for(let x=-230;x<=230;x+=20){
+ box(x,.08,11.5,12,.15,3,concrete);
+ box(x,.08,-11.5,12,.15,3,concrete);
+}
+for(let z=-230;z<=230;z+=20){
+ box(11.5,.08,z,3,.15,12,concrete);
+ box(-11.5,.08,z,3,.15,12,concrete);
 }
 
-// Cars: all have separate meshes. Traffic cars drive automatically; player's car is parked until entered.
-const wheelMat=mat(0x151515),glass=mat(0x425765,.3);
-function createCar(color,x,z){
- const g=new THREE.Group();g.position.set(x,.15,z);scene.add(g);
- box(2.1,.75,4,mat(color,.55),0,.65,0,g);
- box(1.65,.75,2,glass,0,1.35,-.15,g);
- const wheels=[];
- for(const xx of [-1,1])for(const zz of [-1.35,1.35]){
-  const w=cylinder(.38,.38,.22,wheelMat,xx,.4,zz,10,g);w.rotation.z=Math.PI/2;wheels.push(w);
+// Buildings and houses
+const wallColors=[0xe7c9a1,0xd9d5ca,0xc9d8df,0xe6b9a8,0xd5c49b,0xb9cbb2];
+function building(x,z,w,d,h,color,shop){
+ box(x,h/2,z,w,h,d,mat(color));
+ const roof=box(x,h+.12,z,w+.5,.25,d+.5,mat(shop?0x37414b:0x8a5140));
+ if(shop){
+  box(x,h*.48,z-d/2-.04,w*.65,h*.32,.12,mat(0x263f55));
+  box(x,h*.86,z-d/2-.11,w*.8,.35,.12,mat(0xffd36a));
+ }else{
+  box(x,h*.7,z-d/2-.05,w*.28,h*.24,.1,mat(0x78b8d1));
+  box(x,h*.7,z+d/2+.05,w*.28,h*.24,.1,mat(0x78b8d1));
+  box(x,h*.18,z-d/2-.06,w*.18,h*.36,.12,mat(0x59412e));
  }
- return{g,wheels,speed:0};
 }
-const traffic=[
- {...createCar(0x8c342d,-45,0),axis:'x',direction:1,velocity:5},
- {...createCar(0x344e6b,45,0),axis:'x',direction:-1,velocity:4.5},
- {...createCar(0x9b9b91,0,-45),axis:'z',direction:1,velocity:4},
- {...createCar(0x7c6a3e,0,45),axis:'z',direction:-1,velocity:5}
-];
-const myCar=createCar(0x246b91,5,5); // player's own car
-let inCar=false,run=false,jumpY=0,jumpV=0,moveX=0,moveY=0;
-let throttle=false,braking=false,carSpeed=0;
-const stick=document.getElementById('stick'),knob=document.getElementById('knob');let stickPointer=null;
-function setStick(e){
- const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
- let dx=e.clientX-cx,dy=e.clientY-cy;const max=43,len=Math.hypot(dx,dy);if(len>max){dx=dx/len*max;dy=dy/len*max;}
- moveX=dx/max;moveY=dy/max;knob.style.transform=`translate(${dx}px,${dy}px)`;
+for(let i=0;i<34;i++){
+ let x=(i%9)*48-192;
+ let z=Math.floor(i/9)*55-150;
+ if(Math.abs(x)<28||Math.abs(z)<28)continue;
+ building(x,z,18,18,9+(i%4)*2,wallColors[i%wallColors.length],i%5===0);
 }
-stick.addEventListener('pointerdown',e=>{stickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);setStick(e);});
-stick.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)setStick(e);});
-function resetStick(){stickPointer=null;moveX=0;moveY=0;knob.style.transform='translate(0,0)';}
-stick.addEventListener('pointerup',resetStick);stick.addEventListener('pointercancel',resetStick);
-function holdButton(id,setter){
- const b=document.getElementById(id);
- const on=e=>{e.preventDefault();setter(true);b.classList.add('pressed');};
- const off=()=>{setter(false);b.classList.remove('pressed');};
- b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('pointerleave',e=>{if(e.buttons===0)off();});
+// Village houses
+for(let i=0;i<16;i++){
+ let x=(i%4)*48-72;
+ let z=145+Math.floor(i/4)*38;
+ building(x,z,16,14,6,wallColors[(i+2)%wallColors.length],false);
 }
-holdButton('accelerate',v=>throttle=v);holdButton('brake',v=>braking=v);
-document.getElementById('jump').onclick=()=>{if(!inCar&&jumpY<=.01)jumpV=6.5;};
-document.getElementById('run').onclick=()=>{run=!run;status.textContent=run?'RUN mode on':'RUN mode off';};
-function leaveCar(){inCar=false;carSpeed=0;player.group.visible=true;player.group.position.set(myCar.g.position.x+2,0,myCar.g.position.z);status.textContent='Aap car se bahar aa gaye';hint.textContent='Joystick: chalen • DRIVE: car mein baithen';}
+
+// Park
+ground(100,100,72,65,mat(0x55964d));
+box(100,.12,100,35,.18,35,mat(0xd5c18f));
+function tree(x,z,size=1){
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.35*size,.5*size,4*size,7),mat(0x76502e));
+ trunk.position.set(x,2*size,z);scene.add(trunk);
+ const crown=new THREE.Mesh(new THREE.SphereGeometry(2.5*size,8,7),mat(0x2f793c));
+ crown.position.set(x,5*size,z);crown.castShadow=true;scene.add(crown);
+}
+for(let i=0;i<35;i++){
+ let x=Math.sin(i*12.3)*220,z=Math.cos(i*8.7)*220;
+ if(Math.abs(x)<24||Math.abs(z)<24)continue;
+ tree(x,z,.7+(i%4)*.15);
+}
+for(let i=0;i<12;i++)tree(72+(i%4)*18,75+Math.floor(i/4)*18,.8);
+
+// Benches in park
+for(let i=0;i<4;i++){
+ box(83+i*12,.7,105,5,.3,1,mat(0x79512e));
+ box(83+i*12,1.2,105.5,5,.9,.25,mat(0x79512e));
+}
+
+// Car builder
+function makeCar(color){
+ const group=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.BoxGeometry(3.4,1.05,5.5),mat(color));
+ body.position.y=1;group.add(body);
+ const cabin=new THREE.Mesh(new THREE.BoxGeometry(2.65,1.05,2.7),mat(0x9cc8d6));
+ cabin.position.set(0,1.95,-.2);group.add(cabin);
+ const dark=mat(0x20252a);
+ for(let x of [-1.55,1.55])for(let z of [-1.8,1.8]){
+  const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.48,.48,.3,12),dark);
+  wheel.rotation.z=Math.PI/2;wheel.position.set(x,.52,z);group.add(wheel);
+ }
+ for(let x of [-1,1]){
+  const lamp=new THREE.Mesh(new THREE.BoxGeometry(.55,.25,.12),mat(0xfff2c0));
+  lamp.position.set(x,1.05,-2.78);group.add(lamp);
+ }
+ group.traverse(o=>{if(o.isMesh)o.castShadow=true});
+ scene.add(group);return group;
+}
+const playerCar=makeCar(0x1767d2);
+playerCar.position.set(5,0,5);
+const traffic=[];
+for(let i=0;i<7;i++){
+ const c=makeCar([0xd94b3d,0xe7e7e7,0x242d37,0xd5b344,0x329b74,0x9c63b4,0xe47e32][i]);
+ traffic.push({mesh:c,offset:i*55,speed:5+i%3});
+}
+
+// NPCs - simple walking people
+const npcs=[];
+function makePerson(x,z,color){
+ const g=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.CylinderGeometry(.42,.48,1.35,7),mat(color));
+ body.position.y=1.35;g.add(body);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.38,8,7),mat(0xc88f67));
+ head.position.y=2.25;g.add(head);
+ for(let side of [-1,1]){
+  const leg=new THREE.Mesh(new THREE.BoxGeometry(.24,.85,.27),mat(0x263b55));
+  leg.position.set(side*.19,.43,0);g.add(leg);
+ }
+ g.position.set(x,0,z);scene.add(g);
+ npcs.push({mesh:g,x,z,phase:Math.random()*6,speed:.5+Math.random()});
+}
+for(let i=0;i<22;i++){
+ let x=(i%6)*20-50,z=Math.floor(i/6)*22-40;
+ if(Math.abs(x)<15&&Math.abs(z)<15)x+=30;
+ makePerson(x,z,[0x315f9a,0x9c493b,0x477c55,0x865ca5,0x9b7440][i%5]);
+}
+
+// Player movement: simple exploration camera, no avatar yet
+let driving=false,walkX=0,walkZ=0,carSpeed=0,carAngle=0;
+let playerPos=new THREE.Vector3(0,0,22);
+let joyX=0,joyY=0;
+const status=document.getElementById('status');
+const knob=document.getElementById('knob');
+const stick=document.getElementById('stick');
+let touching=false;
+function joyStart(e){touching=true;stick.setPointerCapture(e.pointerId);joyMove(e)}
+function joyMove(e){
+ if(!touching)return;
+ const r=stick.getBoundingClientRect();
+ let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+ const len=Math.max(1,Math.hypot(dx,dy)),max=37;
+ dx*=Math.min(1,max/len);dy*=Math.min(1,max/len);
+ knob.style.left=(36+dx)+'px';knob.style.top=(36+dy)+'px';
+ joyX=dx/max;joyY=dy/max;
+}
+function joyEnd(){touching=false;joyX=0;joyY=0;knob.style.left='36px';knob.style.top='36px'}
+stick.addEventListener('pointerdown',joyStart);
+stick.addEventListener('pointermove',joyMove);
+stick.addEventListener('pointerup',joyEnd);
+stick.addEventListener('pointercancel',joyEnd);
+
 document.getElementById('drive').onclick=()=>{
- if(!inCar){
-  const d=myCar.g.position.distanceTo(player.group.position);
-  if(d<9){inCar=true;carSpeed=0;player.group.visible=false;status.textContent='Car mein baith gaye — ACCEL dabayein';hint.textContent='Joystick: steering • ACCEL: tez • BRAKE: rokna / reverse';}
-  else status.textContent='Apni blue car ke paas ja kar DRIVE dabayein';
- }else leaveCar();
+ if(!driving){driving=true;playerCar.position.set(playerPos.x,0,playerPos.z);carSpeed=0;status.textContent='Driving your blue car';}
 };
-document.getElementById('home').onclick=()=>{if(inCar)leaveCar();player.group.position.set(-42,0,-35);status.textContent='Ghar ke paas pohanch gaye';};
+document.getElementById('exit').onclick=()=>{
+ if(driving){driving=false;playerPos.set(playerCar.position.x+4,0,playerCar.position.z);carSpeed=0;status.textContent='Exploring the world';}
+};
+document.getElementById('reset').onclick=()=>{
+ playerCar.position.set(5,0,5);playerCar.rotation.y=0;carAngle=0;carSpeed=0;
+};
+let accel=false,brake=false;
+const hold=(id,fn)=>{const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();fn(true)});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>fn(false)))};
+hold('accelerate',v=>accel=v);
+hold('brake',v=>brake=v);
+
+// Keyboard support
+const keys={};
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+
 const clock=new THREE.Clock();
 function animate(){
  requestAnimationFrame(animate);
- const dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;
- // Pedestrians wander around the city.
- for(const n of npcs){
-  n.angle+=dt*(.18+Math.sin(t*.4+n.phase)*.05);
-  const tx=Math.cos(n.angle)*n.radius,tz=Math.sin(n.angle)*n.radius;
-  const dx=tx-n.p.group.position.x,dz=tz-n.p.group.position.z,len=Math.hypot(dx,dz)||1,step=n.speed*dt;
-  n.p.group.position.x+=dx/len*step;n.p.group.position.z+=dz/len*step;
-  n.p.group.rotation.y=Math.atan2(dx,dz);
-  n.p.legs[0].rotation.x=Math.sin(t*7+n.phase)*.45;n.p.legs[1].rotation.x=-Math.sin(t*7+n.phase)*.45;
- }
- // Automatic traffic keeps moving even while player drives.
- for(const c of traffic){
-  if(c.axis==='x'){c.g.position.x+=c.direction*c.velocity*dt;if(c.g.position.x>100)c.g.position.x=-100;if(c.g.position.x< -100)c.g.position.x=100;c.g.rotation.y=c.direction>0?Math.PI/2:-Math.PI/2;}
-  else{c.g.position.z+=c.direction*c.velocity*dt;if(c.g.position.z>100)c.g.position.z=-100;if(c.g.position.z< -100)c.g.position.z=100;c.g.rotation.y=c.direction>0?Math.PI:0;}
-  for(const w of c.wheels)w.rotation.x+=c.velocity*dt*2;
- }
- if(inCar){
-  // Accelerate, brake, reverse, steering and natural rolling resistance.
-  if(throttle)carSpeed=Math.min(carSpeed+10*dt,18);
-  else if(braking){if(carSpeed>0)carSpeed=Math.max(0,carSpeed-19*dt);else carSpeed=Math.max(carSpeed-6*dt,-7);}
-  else carSpeed*=Math.pow(.985,dt*60);
-  const steerFactor=Math.min(1,Math.abs(carSpeed)/3);
-  myCar.g.rotation.y-=moveX*1.75*steerFactor*dt*(carSpeed>=0?1:-1);
-  const forward=new THREE.Vector3(Math.sin(myCar.g.rotation.y),0,Math.cos(myCar.g.rotation.y));
-  myCar.g.position.addScaledVector(forward,carSpeed*dt);
-  myCar.g.position.x=THREE.MathUtils.clamp(myCar.g.position.x,-115,115);
-  myCar.g.position.z=THREE.MathUtils.clamp(myCar.g.position.z,-115,115);
-  player.group.position.copy(myCar.g.position);
-  for(const w of myCar.wheels)w.rotation.x+=carSpeed*dt*2;
+ const dt=Math.min(clock.getDelta(),.04);
+ const forward=joyY||((keys.w||keys.arrowup)?-1:((keys.s||keys.arrowdown)?1:0));
+ const steer=joyX||((keys.a||keys.arrowleft)?-1:((keys.d||keys.arrowright)?1:0));
+
+ // Traffic moves along the main road
+ const t=clock.elapsedTime;
+ traffic.forEach((c,i)=>{
+  let p=(t*c.speed+c.offset)%440-220;
+  c.mesh.position.set(p,0,-5);
+  c.mesh.rotation.y=Math.PI/2;
+ });
+
+ // NPCs wander in small areas
+ npcs.forEach((n,i)=>{
+  n.phase+=dt*n.speed*.35;
+  n.mesh.position.x=n.x+Math.sin(n.phase)*3;
+  n.mesh.position.z=n.z+Math.cos(n.phase*.8)*3;
+  n.mesh.rotation.y=Math.atan2(Math.cos(n.phase*.8),Math.cos(n.phase));
+ });
+
+ if(driving){
+  if(accel||keys.w||keys.arrowup)carSpeed=Math.min(carSpeed+14*dt,22);
+  else if(brake||keys.s||keys.arrowdown)carSpeed=Math.max(carSpeed-25*dt,-7);
+  else carSpeed*=Math.pow(.96,dt*60);
+  carAngle+=steer*dt*(carSpeed>=0?1:-1)*1.7;
+  playerCar.rotation.y=carAngle;
+  playerCar.position.x+=Math.sin(carAngle)*carSpeed*dt;
+  playerCar.position.z+=Math.cos(carAngle)*carSpeed*dt;
+  playerCar.position.x=THREE.MathUtils.clamp(playerCar.position.x,-235,235);
+  playerCar.position.z=THREE.MathUtils.clamp(playerCar.position.z,-235,235);
  }else{
-  const speed=(run?9:5)*dt;
-  const forward=new THREE.Vector3(-Math.sin(camera.rotation.y),0,-Math.cos(camera.rotation.y));
-  const right=new THREE.Vector3(Math.cos(camera.rotation.y),0,-Math.sin(camera.rotation.y));
-  const dir=forward.multiplyScalar(-moveY).add(right.multiplyScalar(moveX));
-  if(dir.lengthSq()>0){dir.normalize();player.group.position.addScaledVector(dir,speed);player.group.rotation.y=Math.atan2(dir.x,dir.z);}
-  jumpV-=17*dt;jumpY=Math.max(0,jumpY+jumpV*dt);if(jumpY===0)jumpV=0;
-  player.group.position.y=jumpY;
-  player.legs[0].rotation.x=Math.sin(t*10)*(Math.abs(moveX)+Math.abs(moveY))*.4;player.legs[1].rotation.x=-player.legs[0].rotation.x;
+  playerPos.x+=steer*dt*10;
+  playerPos.z+=forward*dt*10;
+  playerPos.x=THREE.MathUtils.clamp(playerPos.x,-235,235);
+  playerPos.z=THREE.MathUtils.clamp(playerPos.z,-235,235);
  }
- const target=inCar?myCar.g.position:player.group.position;
- let desired;
- if(inCar){
-  // Camera follows behind the car's current heading, above the roof line.
-  const yaw=myCar.g.rotation.y;
-  const behind=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
-  desired=target.clone().add(behind.multiplyScalar(9)).add(new THREE.Vector3(0,5.2,0));
+
+ // Follow camera
+ let target,camPos;
+ if(driving){
+  target=playerCar.position.clone().add(new THREE.Vector3(0,1,0));
+  const behind=new THREE.Vector3(-Math.sin(carAngle)*11,7, -Math.cos(carAngle)*11);
+  camPos=playerCar.position.clone().add(behind);
  }else{
-  desired=target.clone().add(new THREE.Vector3(0,5.5,10));
+  target=playerPos.clone();
+  camPos=playerPos.clone().add(new THREE.Vector3(0,10,14));
  }
- camera.position.lerp(desired,1-Math.pow(.001,dt));
- camera.lookAt(target.x,target.y+(inCar?1.3:1.4),target.z);
+ camera.position.lerp(camPos,.09);
+ camera.lookAt(target);
  renderer.render(scene,camera);
 }
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));});
-loading.style.display='none';status.textContent='World ready • 18 log • 4 auto traffic cars';animate();
-}catch(err){console.error(err);loading.innerHTML='<div><b>Little World</b><small>Game start nahi ho saki. Refresh karein.</small></div>';status.textContent='Error: '+(err.message||'3D start failed');}
+camera.position.set(0,10,35);
+animate();
+loading.style.display='none';
+
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+}catch(e){
+ loading.innerHTML='<div><h2>Little World</h2><p>Game start nahi ho saka. Page refresh karein.</p></div>';
+ console.error(e);
+}
+}
 })();
 </script>
 </body>
-</html><!-- Little World republish -->
+  </html>
+  
