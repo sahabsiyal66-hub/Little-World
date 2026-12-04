@@ -1,8 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   GROUND.JS — REALISTIC CITY PARKS V2
+   GROUND.JS — ONE LARGE REALISTIC PARK V3
    Three.js r128 compatible
-   Optimized for Android mobile
+   Park location: North side of city
 */
 
 (function () {
@@ -18,20 +18,26 @@ if (!T) {
 window.LittleWorld = window.LittleWorld || {};
 
 const ground = new T.Group();
-ground.name = "LittleWorld_RealisticGround";
+ground.name = "LittleWorld_MainPark_V3";
+
+/* PARK LOCATION */
+
+const PX = 0;
+const PZ = 132;
+const Y = -0.43;
 
 /* MATERIALS */
 
 const grass = new T.MeshStandardMaterial({
-  color: 0x477d35, roughness: 1
+  color: 0x477b35, roughness: 1
 });
 
 const freshGrass = new T.MeshStandardMaterial({
-  color: 0x64994a, roughness: 1
+  color: 0x65964a, roughness: 1
 });
 
 const darkGrass = new T.MeshStandardMaterial({
-  color: 0x315d2b, roughness: 1
+  color: 0x315b2b, roughness: 1
 });
 
 const soil = new T.MeshStandardMaterial({
@@ -51,343 +57,307 @@ const wood = new T.MeshStandardMaterial({
 });
 
 const metal = new T.MeshStandardMaterial({
-  color: 0x303b42, metalness: 0.65, roughness: 0.4
+  color: 0x303b42, metalness: 0.55, roughness: 0.45
 });
 
-const leafMaterials = [
-  new T.MeshStandardMaterial({ color: 0x285c2d, roughness: 1 }),
-  new T.MeshStandardMaterial({ color: 0x397a37, roughness: 1 }),
-  new T.MeshStandardMaterial({ color: 0x4b873c, roughness: 1 })
-];
-
-const flowerMaterials = [
-  new T.MeshStandardMaterial({ color: 0xe84b72, roughness: 0.8 }),
-  new T.MeshStandardMaterial({ color: 0xffd34e, roughness: 0.8 }),
-  new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
-  new T.MeshStandardMaterial({ color: 0xb66be0, roughness: 0.8 })
-];
-
-const waterMat = new T.MeshStandardMaterial({
+const water = new T.MeshStandardMaterial({
   color: 0x55b9d0,
   roughness: 0.2,
-  metalness: 0.25,
-  transparent: true,
-  opacity: 0.88
+  metalness: 0.2
 });
+
+const leaves = [
+  new T.MeshStandardMaterial({color:0x285c2d,roughness:1}),
+  new T.MeshStandardMaterial({color:0x397a37,roughness:1}),
+  new T.MeshStandardMaterial({color:0x4b873c,roughness:1})
+];
+
+const flowers = [
+  new T.MeshStandardMaterial({color:0xe84b72}),
+  new T.MeshStandardMaterial({color:0xffd34e}),
+  new T.MeshStandardMaterial({color:0xffffff}),
+  new T.MeshStandardMaterial({color:0xb66be0})
+];
 
 const lampGlow = new T.MeshStandardMaterial({
   color: 0xffe2a0,
   emissive: 0xffbd62,
-  emissiveIntensity: 1.2
+  emissiveIntensity: 1
 });
 
 /* SHARED GEOMETRIES */
 
-const boxGeo = new T.BoxGeometry(1, 1, 1);
-const sphereGeo = new T.SphereGeometry(1, 10, 8);
-const trunkGeo = new T.CylinderGeometry(0.18, 0.27, 3.2, 8);
-const crownGeo = new T.SphereGeometry(1, 10, 8);
-const flowerGeo = new T.SphereGeometry(0.16, 6, 5);
-const lampPoleGeo = new T.CylinderGeometry(0.07, 0.11, 4.2, 7);
-const lampHeadGeo = new T.SphereGeometry(0.22, 8, 6);
+const boxGeo = new T.BoxGeometry(1,1,1);
+const sphereGeo = new T.SphereGeometry(1,10,8);
+const trunkGeo = new T.CylinderGeometry(0.18,0.27,3.2,8);
+const crownGeo = new T.SphereGeometry(1,10,8);
+const flowerGeo = new T.SphereGeometry(0.15,6,5);
+const poleGeo = new T.CylinderGeometry(0.07,0.11,4.2,7);
+const lampGeo = new T.SphereGeometry(0.2,8,6);
 
-/* BASIC HELPERS */
+/* HELPERS */
 
-function addMesh(geometry, material, x, y, z, sx, sy, sz, cast) {
-  const mesh = new T.Mesh(geometry, material);
-  mesh.position.set(x, y, z);
-  mesh.scale.set(sx || 1, sy || 1, sz || 1);
-  mesh.castShadow = cast !== false;
-  mesh.receiveShadow = true;
-  ground.add(mesh);
-  return mesh;
+function addMesh(geo,mat,x,y,z,sx,sy,sz,cast) {
+  const m = new T.Mesh(geo,mat);
+  m.position.set(x,y,z);
+  m.scale.set(sx||1,sy||1,sz||1);
+  m.castShadow = cast !== false;
+  m.receiveShadow = true;
+  ground.add(m);
+  return m;
 }
 
-function patch(width, depth, material, x, z, y) {
-  const mesh = new T.Mesh(
-    new T.PlaneGeometry(width, depth),
-    material
+function box(x,y,z,sx,sy,sz,mat) {
+  return addMesh(boxGeo,mat,x,y,z,sx,sy,sz);
+}
+
+function patch(w,d,mat,x,z,y) {
+  const m = new T.Mesh(
+    new T.PlaneGeometry(w,d),
+    mat
   );
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(x, y === undefined ? -0.43 : y, z);
-  mesh.receiveShadow = true;
-  ground.add(mesh);
-  return mesh;
+  m.rotation.x = -Math.PI/2;
+  m.position.set(x,y===undefined?Y:y,z);
+  m.receiveShadow = true;
+  ground.add(m);
+  return m;
 }
 
-function box(x, y, z, sx, sy, sz, material) {
-  return addMesh(
-    boxGeo, material,
-    x, y, z, sx, sy, sz
-  );
-}
+/* MAIN PARK LAWN */
 
-/* REALISTIC PARK TREES */
+patch(58,52,grass,PX,PZ);
 
-function makeTree(x, z, scale, type) {
-  const s = scale || 1;
+/* GREEN LAWN DETAILS */
 
-  addMesh(
-    trunkGeo, wood,
-    x, -0.43 + 1.6 * s, z,
-    s, s, s
-  );
+patch(12,10,freshGrass,PX-17,PZ-15,Y+0.005);
+patch(12,10,freshGrass,PX+17,PZ+15,Y+0.005);
+patch(10,12,freshGrass,PX+17,PZ-15,Y+0.005);
+patch(10,12,freshGrass,PX-17,PZ+15,Y+0.005);
 
-  if (type === "round") {
-    addMesh(
-      crownGeo, leafMaterials[0],
-      x, -0.43 + 3.6 * s, z,
-      1.7 * s, 1.45 * s, 1.7 * s
-    );
+/* STONE WALKING TRACKS */
 
-    addMesh(
-      crownGeo, leafMaterials[1],
-      x - 0.75 * s, -0.43 + 3.2 * s, z + 0.35 * s,
-      1.05 * s, 1.0 * s, 1.05 * s
-    );
+patch(4,52,pathMat,PX,PZ,Y+0.025);
+patch(58,4,pathMat,PX,PZ,Y+0.026);
 
-    addMesh(
-      crownGeo, leafMaterials[2],
-      x + 0.65 * s, -0.43 + 3.45 * s, z - 0.3 * s,
-      1.0 * s, 1.0 * s, 1.0 * s
-    );
-  } else {
-    for (let i = 0; i < 3; i++) {
-      addMesh(
-        new T.ConeGeometry(1.45 * s - i * 0.27 * s, 2.1 * s, 8),
-        leafMaterials[i],
-        x, -0.43 + (3.0 + i * 0.85) * s, z
-      );
-    }
-  }
-}
+/* SIDE WALKING TRACKS */
+
+patch(2.5,36,pathMat,PX-13,PZ,Y+0.025);
+patch(2.5,36,pathMat,PX+13,PZ,Y+0.025);
+patch(46,2.5,pathMat,PX,PZ-13,Y+0.025);
+patch(46,2.5,pathMat,PX,PZ+13,Y+0.025);
+
+/* CENTRAL FOUNTAIN PLAZA */
+
+addMesh(
+  new T.CylinderGeometry(4.3,4.6,0.28,24),
+  stone,PX,Y+0.14,PZ,1,1,1
+);
+
+addMesh(
+  new T.CylinderGeometry(3.9,3.9,0.10,24),
+  water,PX,Y+0.34,PZ,1,1,1,false
+);
+
+addMesh(
+  new T.CylinderGeometry(0.85,1.15,0.8,14),
+  stone,PX,Y+0.72,PZ
+);
+
+addMesh(
+  new T.CylinderGeometry(0.28,0.5,0.45,12),
+  metal,PX,Y+1.3,PZ
+);
+
+addMesh(
+  sphereGeo,water,
+  PX,Y+1.75,PZ,
+  0.28,0.42,0.28,false
+);
 
 /* FLOWER GARDENS */
 
-function makeFlowerBed(x, z, width, depth, seed) {
-  patch(width, depth, soil, x, z, -0.405);
+function flowerBed(x,z,w,d,seed) {
+  patch(w,d,soil,x,z,Y+0.035);
 
-  // Stone border around flower bed
-  box(x, -0.27, z - depth / 2, width, 0.22, 0.18, stone);
-  box(x, -0.27, z + depth / 2, width, 0.22, 0.18, stone);
-  box(x - width / 2, -0.27, z, 0.18, 0.22, depth, stone);
-  box(x + width / 2, -0.27, z, 0.18, 0.22, depth, stone);
+  box(x,Y+0.17,z-d/2,w,0.18,0.18,stone);
+  box(x,Y+0.17,z+d/2,w,0.18,0.18,stone);
+  box(x-w/2,Y+0.17,z,0.18,0.18,d,stone);
+  box(x+w/2,Y+0.17,z,0.18,0.18,d,stone);
 
-  for (let i = 0; i < 5; i++) {
-    for (let j = 0; j < 3; j++) {
-      const fx = x - width * 0.36 + i * width * 0.18;
-      const fz = z - depth * 0.3 + j * depth * 0.3;
-
-      const index = (i + j + seed) % flowerMaterials.length;
+  for(let i=0;i<5;i++) {
+    for(let j=0;j<3;j++) {
+      const fx=x-w*0.36+i*w*0.18;
+      const fz=z-d*0.3+j*d*0.3;
+      const material=flowers[(i+j+seed)%flowers.length];
 
       addMesh(
-        flowerGeo,
-        flowerMaterials[index],
-        fx, -0.16, fz,
-        0.75, 0.75, 0.75
+        flowerGeo,material,
+        fx,Y+0.34,fz,
+        0.8,0.8,0.8
       );
     }
   }
 }
 
+flowerBed(PX-8,PZ-8,8,4.5,0);
+flowerBed(PX+8,PZ-8,8,4.5,1);
+flowerBed(PX-8,PZ+8,8,4.5,2);
+flowerBed(PX+8,PZ+8,8,4.5,3);
+
+/* REALISTIC DECORATIVE TREES */
+
+function tree(x,z,s,type) {
+  addMesh(
+    trunkGeo,wood,
+    x,Y+1.6*s,z,
+    s,s,s
+  );
+
+  if(type==="cone") {
+    for(let i=0;i<3;i++) {
+      addMesh(
+        new T.ConeGeometry(1.35*s-i*0.22*s,2*s,8),
+        leaves[i],
+        x,Y+(2.8+i*0.8)*s,z
+      );
+    }
+  } else {
+    addMesh(
+      crownGeo,leaves[0],
+      x,Y+3.5*s,z,
+      1.65*s,1.4*s,1.65*s
+    );
+
+    addMesh(
+      crownGeo,leaves[1],
+      x-0.7*s,Y+3.25*s,z+0.3*s,
+      1.0*s,1.0*s,1.0*s
+    );
+
+    addMesh(
+      crownGeo,leaves[2],
+      x+0.7*s,Y+3.35*s,z-0.3*s,
+      1.0*s,1.0*s,1.0*s
+    );
+  }
+}
+
+/* TREE BORDER */
+
+tree(PX-24,PZ-20,1.15,"round");
+tree(PX-24,PZ,0.95,"round");
+tree(PX-24,PZ+20,1.15,"round");
+
+tree(PX+24,PZ-20,1.15,"round");
+tree(PX+24,PZ,0.95,"round");
+tree(PX+24,PZ+20,1.15,"round");
+
+tree(PX-15,PZ-22,0.85,"cone");
+tree(PX+15,PZ-22,0.85,"cone");
+tree(PX-15,PZ+22,0.85,"cone");
+tree(PX+15,PZ+22,0.85,"cone");
+
 /* PARK BENCHES */
 
-function makeBench(x, z, rotation) {
-  const group = new T.Group();
-  group.position.set(x, -0.43, z);
-  group.rotation.y = rotation || 0;
+function bench(x,z,rotation) {
+  const g = new T.Group();
+  g.position.set(x,Y,z);
+  g.rotation.y = rotation||0;
 
-  const seat = new T.Mesh(boxGeo, wood);
-  seat.position.set(0, 0.65, 0);
-  seat.scale.set(1.9, 0.16, 0.65);
-  group.add(seat);
+  const seat = new T.Mesh(boxGeo,wood);
+  seat.position.set(0,0.65,0);
+  seat.scale.set(1.9,0.16,0.65);
+  g.add(seat);
 
-  const back = new T.Mesh(boxGeo, wood);
-  back.position.set(0, 1.15, -0.27);
-  back.scale.set(1.9, 0.8, 0.14);
-  group.add(back);
+  const back = new T.Mesh(boxGeo,wood);
+  back.position.set(0,1.1,-0.27);
+  back.scale.set(1.9,0.75,0.14);
+  g.add(back);
 
-  for (let side of [-0.7, 0.7]) {
-    const leg = new T.Mesh(boxGeo, metal);
-    leg.position.set(side, 0.3, 0);
-    leg.scale.set(0.12, 0.65, 0.48);
-    group.add(leg);
-  }
+  [-0.7,0.7].forEach(function(side) {
+    const leg = new T.Mesh(boxGeo,metal);
+    leg.position.set(side,0.3,0);
+    leg.scale.set(0.12,0.65,0.48);
+    g.add(leg);
+  });
 
-  group.traverse(function (obj) {
-    if (obj.isMesh) {
-      obj.castShadow = true;
-      obj.receiveShadow = true;
+  g.traverse(function(o) {
+    if(o.isMesh) {
+      o.castShadow=true;
+      o.receiveShadow=true;
     }
   });
 
-  ground.add(group);
+  ground.add(g);
 }
 
-/* PARK STREET LAMPS */
+bench(PX-5,PZ-4,0);
+bench(PX+5,PZ+4,Math.PI);
+bench(PX-5,PZ+4,0);
+bench(PX+5,PZ-4,Math.PI);
 
-function makeLamp(x, z) {
+/* PARK LIGHTS */
+
+function lamp(x,z) {
   addMesh(
-    lampPoleGeo, metal,
-    x, -0.43 + 2.1, z,
-    1, 1, 1
+    poleGeo,metal,
+    x,Y+2.1,z
   );
 
-  box(x + 0.35, 3.7 - 0.43, z, 0.75, 0.12, 0.12, metal);
+  box(x+0.35,Y+3.65,z,0.75,0.12,0.12,metal);
 
   addMesh(
-    lampHeadGeo, lampGlow,
-    x + 0.7, 3.65 - 0.43, z,
-    0.65, 0.55, 0.65,
-    false
-  );
-}
-
-/* CENTRAL DECORATIVE FOUNTAIN */
-
-function makeFountain(x, z) {
-  addMesh(
-    new T.CylinderGeometry(2.0, 2.2, 0.45, 20),
-    stone,
-    x, -0.18, z
-  );
-
-  addMesh(
-    new T.CylinderGeometry(1.75, 1.75, 0.12, 20),
-    waterMat,
-    x, 0.105, z,
-    1, 1, 1,
-    false
-  );
-
-  addMesh(
-    new T.CylinderGeometry(0.38, 0.55, 0.75, 12),
-    stone,
-    x, 0.45, z
-  );
-
-  addMesh(
-    new T.CylinderGeometry(0.15, 0.28, 0.45, 10),
-    metal,
-    x, 1.0, z
-  );
-
-  addMesh(
-    sphereGeo,
-    waterMat,
-    x, 1.35, z,
-    0.24, 0.38, 0.24,
-    false
+    lampGeo,lampGlow,
+    x+0.7,Y+3.65,z,
+    0.65,0.55,0.65,false
   );
 }
 
-/* COMPLETE PARK */
+lamp(PX-18,PZ-10);
+lamp(PX+18,PZ-10);
+lamp(PX-18,PZ+10);
+lamp(PX+18,PZ+10);
+lamp(PX-5,PZ-23);
+lamp(PX+5,PZ+23);
 
-function makePark(cx, cz, parkIndex) {
-  // Main lawn
-  patch(25, 25, grass, cx, cz, -0.43);
+/* PARK ENTRANCE */
 
-  // Natural grass areas
-  patch(8, 8, freshGrass, cx - 7, cz - 7, -0.425);
-  patch(8, 8, freshGrass, cx + 7, cz + 7, -0.425);
+box(PX,Y+1.5,PZ-27,15,0.35,0.35,stone);
+box(PX-7,Y+0.8,PZ-27,0.35,1.6,0.35,stone);
+box(PX+7,Y+0.8,PZ-27,0.35,1.6,0.35,stone);
 
-  // Main cross walking paths
-  patch(2.6, 25, pathMat, cx, cz, -0.405);
-  patch(25, 2.6, pathMat, cx, cz, -0.404);
+/* OUTER PARK BORDER */
 
-  // Decorative path edges
-  box(cx - 1.45, -0.29, cz, 0.12, 0.16, 25, stone);
-  box(cx + 1.45, -0.29, cz, 0.12, 0.16, 25, stone);
-  box(cx, -0.29, cz - 1.45, 25, 0.16, 0.12, stone);
-  box(cx, -0.29, cz + 1.45, 25, 0.16, 0.12, stone);
+patch(58,0.5,darkGrass,PX,PZ-25.7,Y+0.01);
+patch(58,0.5,darkGrass,PX,PZ+25.7,Y+0.01);
+patch(0.5,52,darkGrass,PX-28.7,PZ,Y+0.01);
+patch(0.5,52,darkGrass,PX+28.7,PZ,Y+0.01);
 
-  // Four garden beds
-  makeFlowerBed(cx - 6, cz - 6, 5.5, 3.4, parkIndex);
-  makeFlowerBed(cx + 6, cz - 6, 5.5, 3.4, parkIndex + 1);
-  makeFlowerBed(cx - 6, cz + 6, 5.5, 3.4, parkIndex + 2);
-  makeFlowerBed(cx + 6, cz + 6, 5.5, 3.4, parkIndex + 3);
+/* CONNECTING GREEN TERRAIN */
 
-  // Central fountain
-  makeFountain(cx, cz);
-
-  // Trees around park corners
-  makeTree(cx - 10, cz - 10, 1.0, "round");
-  makeTree(cx + 10, cz - 10, 1.0, "round");
-  makeTree(cx - 10, cz + 10, 1.0, "round");
-  makeTree(cx + 10, cz + 10, 1.0, "round");
-
-  // Extra decorative trees
-  makeTree(cx - 10, cz, 0.8, "cone");
-  makeTree(cx + 10, cz, 0.8, "cone");
-
-  // Benches near walking paths
-  makeBench(cx - 4.1, cz - 2.2, 0);
-  makeBench(cx + 4.1, cz + 2.2, Math.PI);
-
-  // Park lighting
-  makeLamp(cx - 3.2, cz - 8.5);
-  makeLamp(cx + 3.2, cz + 8.5);
-  makeLamp(cx - 8.5, cz + 3.2);
-  makeLamp(cx + 8.5, cz - 3.2);
-
-  // Outer grass border
-  patch(25, 0.45, darkGrass, cx, cz - 12.4, -0.415);
-  patch(25, 0.45, darkGrass, cx, cz + 12.4, -0.415);
-}
-
-/* FOUR CITY PARKS */
-
-const parkPositions = [
-  [-90, -90],
-  [90, -90],
-  [-90, 90],
-  [90, 90]
-];
-
-parkPositions.forEach(function (p, i) {
-  makePark(p[0], p[1], i);
-});
-
-/* OUTER GREEN TERRAIN STRIPS */
-
-patch(360, 9, grass, 0, -170);
-patch(360, 9, grass, 0, 170);
-patch(9, 360, grass, -170, 0);
-patch(9, 360, grass, 170, 0);
-
-/* SMALL NATURAL GRASS PATCHES */
-
-const smallPatches = [
-  [-125, -35, 10, 7],
-  [125, 35, 10, 7],
-  [-35, 125, 8, 10],
-  [35, -125, 8, 10],
-  [-145, 100, 9, 8],
-  [145, -100, 9, 8]
-];
-
-smallPatches.forEach(function (p) {
-  patch(p[2], p[3], freshGrass, p[0], p[1], -0.425);
-});
+patch(360,9,grass,0,-170);
+patch(360,9,grass,0,170);
+patch(9,360,grass,-170,0);
+patch(9,360,grass,170,0);
 
 /* EXPORT */
 
 window.LittleWorld.ground = ground;
 
-window.LittleWorld.addGround = function (scene) {
-  if (!scene || !scene.isScene) {
+window.LittleWorld.addGround = function(scene) {
+  if(!scene || !scene.isScene) {
     console.error("Ground.js: Valid Three.js scene required");
     return false;
   }
 
-  if (ground.parent !== scene) {
+  if(ground.parent!==scene) {
     scene.add(ground);
   }
 
   return true;
 };
 
-console.log("Little World: Realistic Parks V2 loaded");
+console.log("Little World: One Large Park V3 loaded ❤️");
 
 })();
    
