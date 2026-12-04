@@ -1,9 +1,9 @@
 
 /* LITTLE WORLD ❤️
-   BUILDINGS.JS — COMPLETE CITY V3
-   100 buildings, shops, malls, hospital, school,
-   petrol station and D.J DRY FRUITS & NIMKO.
-   Three.js r128 compatible.
+   BUILDINGS.JS — COMPLETE CITY V4
+   100 planned buildings, unique shops,
+   D.J DRY FRUITS & NIMKO, SIYAL HOUSE.
+   Optimized for Three.js r128 and mobile.
 */
 
 (function () {
@@ -19,36 +19,36 @@ const api = window.LittleWorld = window.LittleWorld || {};
 
 /* MATERIALS */
 
-function material(color, roughness = 0.82, metalness = 0) {
+function mat(color, roughness, metalness) {
   return new T.MeshStandardMaterial({
-    color,
-    roughness,
-    metalness
+    color: color,
+    roughness: roughness === undefined ? 0.8 : roughness,
+    metalness: metalness || 0
   });
 }
 
 const M = {
-  cream: material(0xe5d4b8),
-  white: material(0xe8e8e3),
-  beige: material(0xc5b394),
-  grey: material(0x92918c),
-  brown: material(0x72523c),
-  dark: material(0x202a31, 0.65),
-  glass: material(0x47778a, 0.2, 0.35),
-  metal: material(0x626c70, 0.4, 0.6),
-  gold: material(0xc49a52, 0.4, 0.45),
-  roof: material(0x625f59),
-  stone: material(0xaaa397),
-  green: material(0x376c50),
-  red: material(0x913e32)
+  cream: mat(0xe5d5b9),
+  white: mat(0xe9e8e2),
+  sand: mat(0xc4ad8d),
+  grey: mat(0x858b8b),
+  blue: mat(0x9eafbd),
+  brown: mat(0x76543a),
+  dark: mat(0x202b32, 0.65),
+  glass: mat(0x477b91, 0.22, 0.3),
+  metal: mat(0x56636a, 0.4, 0.55),
+  gold: mat(0xc9a35d, 0.4, 0.4),
+  stone: mat(0xaaa397),
+  roof: mat(0x66635e),
+  green: mat(0x376c50)
 };
 
-/* BASIC OBJECTS */
+/* HELPERS */
 
-function addBox(parent, w, h, d, mat, x, y, z) {
+function box(parent, w, h, d, material, x, y, z) {
   const mesh = new T.Mesh(
     new T.BoxGeometry(w, h, d),
-    mat
+    material
   );
 
   mesh.position.set(x, y, z);
@@ -58,10 +58,10 @@ function addBox(parent, w, h, d, mat, x, y, z) {
   return mesh;
 }
 
-function addPlane(parent, w, h, mat, x, y, z) {
+function plane(parent, w, h, material, x, y, z) {
   const mesh = new T.Mesh(
     new T.PlaneGeometry(w, h),
-    mat
+    material
   );
 
   mesh.position.set(x, y, z);
@@ -69,396 +69,200 @@ function addPlane(parent, w, h, mat, x, y, z) {
   return mesh;
 }
 
-/* SIGNBOARD TEXTURE */
+/* SIGN TEXTURES */
 
-function signTexture(name, color, subtitle) {
+function makeSign(name, color, subtitle) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
-  canvas.height = 300;
+  canvas.height = 256;
 
   const c = canvas.getContext("2d");
 
   c.fillStyle = color;
-  c.fillRect(0, 0, 1024, 300);
+  c.fillRect(0, 0, 1024, 256);
 
-  c.strokeStyle = "#d7b36c";
+  c.strokeStyle = "#e6c47e";
   c.lineWidth = 12;
-  c.strokeRect(15, 15, 994, 270);
+  c.strokeRect(12, 12, 1000, 232);
 
   c.textAlign = "center";
   c.textBaseline = "middle";
   c.fillStyle = "#ffffff";
   c.shadowColor = "#000000";
-  c.shadowBlur = 8;
-  c.font = "bold 76px Arial";
-  c.fillText(name, 512, 115, 950);
+  c.shadowBlur = 7;
+
+  let fontSize = name.length > 19 ? 47 :
+                 name.length > 13 ? 60 : 76;
+
+  c.font = "bold " + fontSize + "px Arial";
+  c.fillText(name, 512, 105, 950);
 
   c.shadowBlur = 0;
-  c.fillStyle = "#f2d69c";
-  c.font = "bold 30px Arial";
-  c.fillText(subtitle || "WELCOME • QUALITY • SERVICE", 512, 225);
+  c.fillStyle = "#f5dca7";
+  c.font = "bold 27px Arial";
+  c.fillText(subtitle || "WELCOME • QUALITY • SERVICE", 512, 198);
 
-  const tex = new T.CanvasTexture(canvas);
-  tex.anisotropy = 4;
-  return tex;
+  const texture = new T.CanvasTexture(canvas);
+  texture.anisotropy = 2;
+  return texture;
 }
 
-/* SHOP POSTER */
+/* POSTER TEXTURES */
 
-function posterTexture(type) {
+function makePoster(type) {
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 768;
+  canvas.width = 256;
+  canvas.height = 384;
 
   const c = canvas.getContext("2d");
 
-  const colors = {
-    grocery: ["#174b32", "#f3d58c"],
+  const themes = {
+    dry: ["#382116", "#e6bd75"],
+    grocery: ["#1f593a", "#f3d58c"],
     fashion: ["#49314d", "#f0c7a4"],
     cafe: ["#74452c", "#f6dca9"],
-    restaurant: ["#922f27", "#ffe1a0"],
-    pharmacy: ["#176d7b", "#ffffff"],
-    electronics: ["#203c70", "#a1eaff"],
-    supermarket: ["#246d48", "#ffe18a"],
-    bakery: ["#955c31", "#ffe2ae"],
-    hospital: ["#176d7b", "#ffffff"],
-    school: ["#304d80", "#ffdf91"],
+    food: ["#922f27", "#ffe1a0"],
+    health: ["#176d7b", "#ffffff"],
+    tech: ["#203c70", "#a1eaff"],
     mall: ["#46315c", "#f4d28b"],
-    petrol: ["#244c78", "#f4d58b"],
-    dryfruit: ["#382116", "#e7c27c"]
+    school: ["#304d80", "#ffdf91"],
+    fuel: ["#244c78", "#f4d58b"]
   };
 
-  const theme = colors[type] || colors.grocery;
+  const theme = themes[type] || themes.grocery;
 
   c.fillStyle = theme[0];
-  c.fillRect(0, 0, 512, 768);
+  c.fillRect(0, 0, 256, 384);
 
   c.strokeStyle = theme[1];
-  c.lineWidth = 18;
-  c.strokeRect(16, 16, 480, 736);
+  c.lineWidth = 9;
+  c.strokeRect(8, 8, 240, 368);
 
-  c.textAlign = "center";
-  c.textBaseline = "middle";
+  c.fillStyle = theme[1];
 
-  if (type === "dryfruit") {
-    // Nuts and dry-fruit illustrations
-    const fruits = [
-      [175, 245, "#b77a39"],
-      [270, 220, "#d6ad57"],
-      [340, 300, "#76502d"],
-      [190, 365, "#8d5932"],
-      [300, 400, "#c99b48"]
+  if (type === "dry") {
+    const nuts = [
+      [82, 120, "#c58b45"],
+      [170, 125, "#dfbb65"],
+      [125, 195, "#8d5a32"],
+      [75, 235, "#c18a43"],
+      [178, 240, "#74502e"]
     ];
 
-    fruits.forEach(function (f) {
-      c.fillStyle = f[2];
+    nuts.forEach(function (n) {
+      c.fillStyle = n[2];
       c.beginPath();
-      c.ellipse(f[0], f[1], 43, 60, 0.4, 0, Math.PI * 2);
+      c.ellipse(n[0], n[1], 22, 34, 0.4, 0, Math.PI * 2);
       c.fill();
     });
 
-    c.fillStyle = "#f2d69c";
-    c.font = "bold 43px Arial";
-    c.fillText("DRY FRUITS", 256, 520);
-    c.fillText("& NIMKO", 256, 580);
-
-    c.font = "bold 27px Arial";
-    c.fillText("QUALITY • FRESHNESS", 256, 665);
-
   } else {
-    c.fillStyle = theme[1];
     c.beginPath();
-    c.arc(256, 290, 115, 0, Math.PI * 2);
+    c.arc(128, 135, 67, 0, Math.PI * 2);
     c.fill();
 
     c.fillStyle = theme[0];
-
-    if (type === "pharmacy" || type === "hospital") {
-      c.fillRect(225, 205, 62, 170);
-      c.fillRect(170, 260, 172, 62);
-    } else if (type === "electronics") {
-      c.fillRect(180, 205, 150, 170);
-    } else if (type === "fashion") {
-      c.fillRect(190, 190, 132, 200);
+    if (type === "health") {
+      c.fillRect(117, 85, 22, 100);
+      c.fillRect(78, 124, 100, 22);
+    } else if (type === "tech") {
+      c.fillRect(93, 90, 70, 90);
     } else {
       c.beginPath();
-      c.arc(256, 290, 65, 0, Math.PI * 2);
+      c.arc(128, 135, 35, 0, Math.PI * 2);
       c.fill();
     }
-
-    c.fillStyle = "#ffffff";
-    c.font = "bold 42px Arial";
-    c.fillText(type.toUpperCase(), 256, 525);
-
-    c.fillStyle = theme[1];
-    c.font = "bold 28px Arial";
-    c.fillText("BEST QUALITY", 256, 610);
-    c.fillText("VISIT US TODAY", 256, 665);
   }
 
-  const tex = new T.CanvasTexture(canvas);
-  tex.anisotropy = 4;
-  return tex;
-}
-
-/* WINDOWS */
-
-function addWindow(parent, x, y, z, w, h) {
-  addBox(parent, w + 0.18, h + 0.18, 0.12,
-    M.dark, x, y, z);
-
-  addBox(parent, w, h, 0.07,
-    M.glass, x, y, z + 0.075);
-
-  addBox(parent, 0.055, h, 0.09,
-    M.metal, x, y, z + 0.12);
-
-  addBox(parent, w, 0.055, 0.09,
-    M.metal, x, y, z + 0.12);
-}
-
-/* BALCONY */
-
-function addBalcony(parent, x, y, z, w) {
-  addBox(parent, w + 0.45, 0.14, 0.85,
-    M.stone, x, y, z + 0.4);
-
-  addBox(parent, w + 0.45, 0.08, 0.08,
-    M.metal, x, y + 0.58, z + 0.78);
-
-  for (let i = 0; i <= 4; i++) {
-    addBox(
-      parent, 0.045, 0.55, 0.045,
-      M.metal,
-      x - w / 2 + i * w / 4,
-      y + 0.29,
-      z + 0.78
-    );
-  }
-}
-
-/* SHOP FRONT */
-
-function addShopFront(parent, w, d, shop) {
-  const front = d / 2;
-
-  addBox(parent, w + 0.25, 0.82, 0.25,
-    M.dark, 0, 3.55, front + 0.12);
-
-  const sign = new T.MeshBasicMaterial({
-    map: signTexture(shop.name, shop.color, shop.subtitle),
-    side: T.DoubleSide,
-    toneMapped: false
-  });
-
-  addPlane(
-    parent, w - 0.25, 0.65,
-    sign, 0, 3.55, front + 0.26
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillStyle = "#ffffff";
+  c.font = "bold 25px Arial";
+  c.fillText(
+    type === "dry" ? "DRY FRUITS" : type.toUpperCase(),
+    128, 290
   );
 
-  // Glass display
-  addBox(parent, w - 2.1, 2.0, 0.10,
-    M.glass, -0.35, 1.7, front + 0.12);
-
-  // Door
-  addBox(parent, 0.95, 2.15, 0.16,
-    M.dark, w / 2 - 0.72, 1.7, front + 0.18);
-
-  addBox(parent, 0.75, 1.92, 0.06,
-    M.glass, w / 2 - 0.72, 1.72, front + 0.28);
-
-  // Poster board
-  addBox(parent, 0.95, 1.65, 0.12,
-    M.dark, -w / 2 + 0.65, 1.65, front + 0.16);
-
-  const poster = new T.MeshBasicMaterial({
-    map: posterTexture(shop.type),
-    side: T.DoubleSide,
-    toneMapped: false
-  });
-
-  addPlane(
-    parent, 0.82, 1.5,
-    poster,
-    -w / 2 + 0.65,
-    1.65,
-    front + 0.235
+  c.fillStyle = theme[1];
+  c.font = "bold 17px Arial";
+  c.fillText(
+    type === "dry" ? "& NIMKO" : "BEST QUALITY",
+    128, 325
   );
 
-  // Awning
-  const awning = material(shop.awning, 0.65);
-
-  addBox(parent, w + 0.4, 0.14, 0.65,
-    awning, 0, 2.85, front + 0.42);
-
-  addBox(parent, w + 0.4, 0.12, 0.1,
-    M.white, 0, 2.78, front + 0.75);
-
-  // Entrance steps
-  addBox(parent, w * 0.72, 0.13, 0.45,
-    M.stone, 0, 0.08, front + 0.35);
+  const texture = new T.CanvasTexture(canvas);
+  texture.anisotropy = 2;
+  return texture;
 }
 
-/* PETROL STATION DETAILS */
-
-function addPetrolDetails(parent) {
-  addBox(parent, 7.5, 0.22, 5.2,
-    M.red, 0, 5.1, 0);
-
-  addBox(parent, 7.7, 0.22, 0.22,
-    M.white, 0, 5.1, 0);
-
-  for (let i = -1; i <= 1; i++) {
-    addBox(parent, 0.75, 1.6, 0.65,
-      M.white, i * 2.2, 0.85, 0.2);
-
-    addBox(parent, 0.52, 0.32, 0.08,
-      M.dark, i * 2.2, 1.25, 0.55);
-
-    addBox(parent, 0.08, 0.75, 0.08,
-      M.metal, i * 2.2 + 0.4, 0.9, 0.65);
-  }
-}
-
-/* BUILDING */
-
-function createBuilding(x, z, info, index) {
-  const g = new T.Group();
-
-  const w = info.width || 6.2;
-  const d = info.depth || 6.2;
-  const floorH = 3.1;
-  const floors = info.floors;
-  const height = floors * floorH;
-
-  addBox(g, w, height, d, info.wall,
-    0, height / 2, 0);
-
-  if (info.shop) {
-    addShopFront(g, w, d, info.shop);
-  } else {
-    // Main entrance
-    addBox(g, 1.05, 2.25, 0.15,
-      M.brown, 0, 1.15, d / 2 + 0.1);
-
-    addWindow(g, -w * 0.28, 1.65,
-      d / 2 + 0.04, 1.25, 1.45);
-
-    addWindow(g, w * 0.28, 1.65,
-      d / 2 + 0.04, 1.25, 1.45);
-  }
-
-  // Upper floor windows
-  for (let f = 1; f < floors; f++) {
-    const y = f * floorH + 1.45;
-
-    addWindow(g, -w * 0.25, y,
-      d / 2 + 0.04, 1.25, 1.65);
-
-    addWindow(g, w * 0.25, y,
-      d / 2 + 0.04, 1.25, 1.65);
-
-    if (f % 2 === 0 && w > 7) {
-      addBalcony(g, 0, y - 1.0,
-        d / 2 + 0.05, 2.4);
-    }
-  }
-
-  // Vertical gold facade trim
-  addBox(g, 0.09, height, 0.1,
-    M.gold, -w / 2 + 0.12, height / 2, d / 2 + 0.05);
-
-  addBox(g, 0.09, height, 0.1,
-    M.gold, w / 2 - 0.12, height / 2, d / 2 + 0.05);
-
-  // Roof border
-  addBox(g, w + 0.35, 0.28, d + 0.35,
-    M.roof, 0, height + 0.12, 0);
-
-  // Rooftop room and tank
-  if (floors >= 3) {
-    addBox(g, w * 0.35, 1.25, d * 0.35,
-      M.concrete || M.cream,
-      0, height + 0.85, 0);
-
-    addBox(g, 1.0, 1.0, 1.0,
-      M.dark, w * 0.28, height + 0.85, -d * 0.25);
-  }
-
-  // Special petrol station
-  if (info.shop && info.shop.type === "petrol") {
-    addPetrolDetails(g);
-  }
-
-  g.position.set(x, 0, z);
-  g.name = info.shop
-    ? "Shop_" + info.shop.name.replace(/[^a-z0-9]/gi, "_")
-    : "City_Building_" + index;
-
-  return g;
-}
-
-/* CITY SHOP CATALOG */
+/* SHOP CATALOG */
 
 const shops = [
   {
     name: "D.J DRY FRUITS & NIMKO",
-    type: "dryfruit",
+    type: "dry",
     color: "#382116",
-    awning: 0x8d6236,
-    subtitle: "THE TASTE OF QUALITY"
+    awning: 0x81552f,
+    subtitle: "THE TASTE OF QUALITY",
+    special: true
   },
   {
     name: "GROCERY STORE",
     type: "grocery",
-    color: "#236044",
-    awning: 0x286b43
+    color: "#205b3b",
+    awning: 0x32784c
   },
   {
     name: "FASHION HOUSE",
     type: "fashion",
-    color: "#48334e",
-    awning: 0x69465d
+    color: "#49314d",
+    awning: 0x775276
   },
   {
     name: "LITTLE CAFE",
     type: "cafe",
-    color: "#75442b",
+    color: "#74452c",
     awning: 0x9b633c
   },
   {
     name: "CITY RESTAURANT",
-    type: "restaurant",
-    color: "#9b3427",
+    type: "food",
+    color: "#922f27",
     awning: 0xb74732
   },
   {
     name: "CITY PHARMACY",
-    type: "pharmacy",
+    type: "health",
     color: "#176c78",
     awning: 0x247f8b
   },
   {
     name: "TECH WORLD",
-    type: "electronics",
+    type: "tech",
     color: "#203e71",
     awning: 0x315b92
   },
   {
     name: "SUPER MARKET",
-    type: "supermarket",
+    type: "grocery",
     color: "#24714e",
     awning: 0x36895f
   },
   {
     name: "FRESH BAKERY",
-    type: "bakery",
+    type: "food",
     color: "#9a6032",
     awning: 0xb67a43
   },
   {
+    name: "GRAND CITY MALL",
+    type: "mall",
+    color: "#46315c",
+    awning: 0x70508b
+  },
+  {
     name: "CITY HOSPITAL",
-    type: "hospital",
+    type: "health",
     color: "#176c78",
     awning: 0x247f8b
   },
@@ -469,20 +273,308 @@ const shops = [
     awning: 0x456a9c
   },
   {
-    name: "GRAND CITY MALL",
-    type: "mall",
-    color: "#46315c",
-    awning: 0x70508b
-  },
-  {
     name: "FUEL STATION",
-    type: "petrol",
+    type: "fuel",
     color: "#244c78",
     awning: 0x315f91
   }
 ];
 
-/* CITY LAYOUT — 100 BUILDINGS */
+/* SHOP FRONT */
+
+function addShop(parent, w, d, shop, facing) {
+  const front = facing * (d / 2);
+
+  // Large signboard
+  box(
+    parent, w + 0.25, 0.85, 0.20,
+    M.dark, 0, 3.45, front
+  );
+
+  const signMaterial = new T.MeshBasicMaterial({
+    map: makeSign(shop.name, shop.color, shop.subtitle),
+    side: T.DoubleSide,
+    toneMapped: false
+  });
+
+  plane(
+    parent, w - 0.25, 0.66,
+    signMaterial, 0, 3.45, front + facing * 0.12
+  );
+
+  // Glass shop display
+  box(
+    parent, w - 1.65, 1.95, 0.08,
+    M.glass, -0.30, 1.65, front + facing * 0.09
+  );
+
+  // Entrance door
+  box(
+    parent, 0.85, 2.1, 0.13,
+    M.dark, w / 2 - 0.65, 1.65, front + facing * 0.13
+  );
+
+  box(
+    parent, 0.68, 1.88, 0.06,
+    M.glass, w / 2 - 0.65, 1.67, front + facing * 0.20
+  );
+
+  // Poster frame
+  box(
+    parent, 0.88, 1.45, 0.10,
+    M.dark, -w / 2 + 0.58, 1.65, front + facing * 0.12
+  );
+
+  const posterMaterial = new T.MeshBasicMaterial({
+    map: makePoster(shop.type),
+    side: T.DoubleSide,
+    toneMapped: false
+  });
+
+  plane(
+    parent, 0.76, 1.31,
+    posterMaterial,
+    -w / 2 + 0.58,
+    1.65,
+    front + facing * 0.18
+  );
+
+  // Individual coloured awning
+  box(
+    parent, w + 0.35, 0.14, 0.62,
+    mat(shop.awning), 0, 2.83, front + facing * 0.35
+  );
+
+  box(
+    parent, w + 0.35, 0.10, 0.10,
+    M.white, 0, 2.75, front + facing * 0.65
+  );
+
+  // Entrance step
+  box(
+    parent, w * 0.72, 0.12, 0.40,
+    M.stone, 0, 0.07, front + facing * 0.32
+  );
+}
+
+/* BUILDING CREATOR */
+
+function createBuilding(x, z, index, shop, city) {
+  const g = new T.Group();
+
+  const floors = shop
+    ? (shop.special ? 2 : 2)
+    : 2 + (index % 5);
+
+  const w = shop && shop.name === "GRAND CITY MALL"
+    ? 9.2
+    : 6.8 + (index % 3) * 0.45;
+
+  const d = shop && shop.name === "GRAND CITY MALL"
+    ? 8.2
+    : 7.0 + (index % 2) * 0.5;
+
+  const floorH = 3.0;
+  const height = floors * floorH;
+
+  const walls = [
+    M.cream, M.white, M.sand, M.grey, M.blue
+  ];
+
+  const wall = shop ? M.cream : walls[index % walls.length];
+
+  // Main structure
+  box(g, w, height, d, wall, 0, height / 2, 0);
+
+  const facing = z < 0 ? 1 : -1;
+  const front = facing * (d / 2);
+
+  if (shop) {
+    addShop(g, w, d, shop, facing);
+  } else {
+    // Ground-floor entrance and windows
+    box(
+      g, 1.0, 2.15, 0.12,
+      M.brown, 0, 1.12, front + facing * 0.08
+    );
+
+    box(
+      g, 1.65, 1.30, 0.10,
+      M.glass, -w * 0.28, 1.65, front + facing * 0.08
+    );
+
+    box(
+      g, 1.65, 1.30, 0.10,
+      M.glass, w * 0.28, 1.65, front + facing * 0.08
+    );
+  }
+
+  // Continuous floor windows: fewer objects than individual frames
+  for (let f = 1; f < floors; f++) {
+    const y = f * floorH + 1.35;
+
+    box(
+      g, w * 0.72, 1.35, 0.09,
+      M.glass, 0, y, front + facing * 0.07
+    );
+
+    // One central divider
+    box(
+      g, 0.07, 1.35, 0.11,
+      M.metal, 0, y, front + facing * 0.13
+    );
+
+    // Balcony on selected buildings
+    if (index % 3 === 0 && w > 7) {
+      box(
+        g, w * 0.76, 0.12, 0.55,
+        M.stone, 0, y - 0.78, front + facing * 0.32
+      );
+
+      box(
+        g, w * 0.76, 0.07, 0.07,
+        M.metal, 0, y - 0.20, front + facing * 0.57
+      );
+    }
+  }
+
+  // Roof slab
+  box(
+    g, w + 0.25, 0.24, d + 0.25,
+    M.roof, 0, height + 0.12, 0
+  );
+
+  // Rooftop details on selected buildings
+  if (index % 4 === 0) {
+    box(
+      g, w * 0.32, 1.0, d * 0.32,
+      M.stone, 0, height + 0.72, 0
+    );
+
+    box(
+      g, 0.9, 0.9, 0.9,
+      M.dark, w * 0.28, height + 0.7, -d * 0.22
+    );
+  }
+
+  // Gold facade trims
+  if (index % 2 === 0) {
+    box(
+      g, 0.08, height, 0.09,
+      M.gold, -w / 2 + 0.12, height / 2, front + facing * 0.05
+    );
+
+    box(
+      g, 0.08, height, 0.09,
+      M.gold, w / 2 - 0.12, height / 2, front + facing * 0.05
+    );
+  }
+
+  g.position.set(x, 0, z);
+  g.name = shop
+    ? "Shop_" + shop.name.replace(/[^a-z0-9]/gi, "_")
+    : "City_Building_" + index;
+
+  city.add(g);
+}
+
+/* SIYAL HOUSE — ROYAL MANSION */
+
+function addSiyalHouse(city) {
+  const house = new T.Group();
+  house.name = "SIYAL_HOUSE";
+
+  const cream = mat(0xe8d6b5);
+  const royal = mat(0x382116);
+  const gold = mat(0xd0ad69, 0.35, 0.5);
+  const garden = mat(0x376c42);
+  const glass = mat(0x476b7c, 0.2, 0.3);
+
+  // Estate garden base
+  box(house, 34, 0.18, 30, garden, 0, 0.02, 0);
+
+  // Main mansion
+  box(house, 19, 9, 15, cream, 0, 4.55, 0);
+
+  // Main upper section
+  box(house, 13, 5, 12, cream, 0, 11.4, -0.5);
+
+  // Royal roof
+  box(house, 20, 0.45, 16, royal, 0, 9.15, 0);
+  box(house, 14, 0.4, 13, gold, 0, 14.0, -0.5);
+
+  // Grand entrance
+  box(house, 3.2, 4.5, 0.30, royal, 0, 2.35, 7.65);
+  box(house, 3.45, 0.20, 0.45, gold, 0, 4.75, 7.75);
+
+  // Entrance columns
+  [-5, 5].forEach(function (x) {
+    box(house, 0.55, 5.2, 0.55, gold, x, 2.65, 7.55);
+    box(house, 0.9, 0.25, 0.9, gold, x, 5.25, 7.55);
+  });
+
+  // Large windows
+  [-6, -3, 3, 6].forEach(function (x) {
+    box(house, 1.8, 2.7, 0.12, glass, x, 3.8, 7.60);
+    box(house, 1.8, 2.7, 0.12, glass, x, 10.8, 5.55);
+  });
+
+  // Side wings
+  [-1, 1].forEach(function (side) {
+    box(
+      house, 5.0, 5.5, 9.0,
+      cream, side * 12, 2.8, -1
+    );
+    box(
+      house, 5.3, 0.3, 9.3,
+      gold, side * 12, 5.65, -1
+    );
+  });
+
+  // Front steps
+  box(house, 9, 0.25, 1.2, gold, 0, 0.22, 8.5);
+  box(house, 7, 0.22, 1.0, cream, 0, 0.42, 9.3);
+
+  // Royal name sign
+  const nameMat = new T.MeshBasicMaterial({
+    map: makeSign("SIYAL HOUSE", "#382116", "ROYAL RESIDENCE"),
+    side: T.DoubleSide,
+    toneMapped: false
+  });
+
+  box(house, 12.5, 1.25, 0.25, royal, 0, 6.2, 7.8);
+  plane(house, 12.0, 0.95, nameMat, 0, 6.2, 7.95);
+
+  // Fountain
+  const fountainMat = mat(0x9db5b9, 0.2, 0.3);
+  const fountain = new T.Mesh(
+    new T.CylinderGeometry(2.0, 2.3, 0.45, 16),
+    gold
+  );
+  fountain.position.set(0, 0.35, 13);
+  house.add(fountain);
+
+  const water = new T.Mesh(
+    new T.CylinderGeometry(1.7, 1.7, 0.12, 16),
+    fountainMat
+  );
+  water.position.set(0, 0.62, 13);
+  house.add(water);
+
+  // Entrance gates
+  [-13, 13].forEach(function (x) {
+    box(house, 0.45, 3.2, 0.45, gold, x, 1.6, 14);
+    box(house, 3.2, 0.18, 0.25, royal, x * 0.5, 2.7, 14);
+  });
+
+  // Driveway
+  box(house, 7, 0.08, 9, M.stone, 0, 0.14, 19);
+
+  house.position.set(88, 0, 0);
+  city.add(house);
+}
+
+/* CITY GENERATION */
 
 function addBuildings(scene) {
   if (!scene || !scene.isScene) {
@@ -491,81 +583,65 @@ function addBuildings(scene) {
   }
 
   const city = new T.Group();
-  city.name = "LittleWorld_Complete_City";
+  city.name = "LittleWorld_Complete_City_V4";
 
-  const negative = [-50, -40, -30, -20, -10];
-  const positive = [10, 20, 30, 40, 50];
+  // Five building positions in each road block.
+  // Roads are centred at -60, 0 and 60.
+  const distances = [11, 20, 29, 38, 47];
 
-  const blocks = [
-    { xs: negative, zs: negative },
-    { xs: positive, zs: negative },
-    { xs: negative, zs: positive },
-    { xs: positive, zs: positive }
+  const shopLocations = [
+    { x: -38, z: -38, shop: 0 },
+    { x: -20, z: -20, shop: 1 },
+    { x: -11, z: -38, shop: 2 },
+    { x: 20, z: -20, shop: 3 },
+    { x: 38, z: -38, shop: 4 },
+    { x: 11, z: -20, shop: 5 },
+    { x: -38, z: 20, shop: 6 },
+    { x: -20, z: 38, shop: 7 },
+    { x: 20, z: 38, shop: 8 },
+    { x: 38, z: 20, shop: 9 },
+    { x: 11, z: 38, shop: 10 },
+    { x: -11, z: 20, shop: 11 },
+    { x: 47, z: 47, shop: 12 }
   ];
 
-  const shopSlots = {
-    0: 0,
-    6: 1,
-    18: 2,
-    25: 3,
-    31: 4,
-    37: 5,
-    43: 6,
-    50: 7,
-    62: 8,
-    74: 9,
-    81: 10,
-    87: 11,
-    99: 12
-  };
+  const lookup = {};
+
+  shopLocations.forEach(function (item) {
+    lookup[item.x + "," + item.z] = item.shop;
+  });
 
   let index = 0;
 
-  blocks.forEach(function (block, blockIndex) {
-    block.xs.forEach(function (x) {
-      block.zs.forEach(function (z) {
-        const shopNumber = shopSlots[index];
-        const shop = shopNumber !== undefined
-          ? shops[shopNumber]
-          : null;
+  // Four separate city blocks around the road grid.
+  [-1, 1].forEach(function (sx) {
+    [-1, 1].forEach(function (sz) {
+      distances.forEach(function (dx) {
+        distances.forEach(function (dz) {
+          const x = sx * dx;
+          const z = sz * dz;
 
-        const isSpecial = shop &&
-          (shop.type === "mall" ||
-           shop.type === "hospital" ||
-           shop.type === "school");
+          const shopIndex = lookup[x + "," + z];
+          const shop = shopIndex === undefined
+            ? null
+            : shops[shopIndex];
 
-        const floors = shop
-          ? (isSpecial ? 3 : 2)
-          : 2 + ((index * 7 + blockIndex) % 5);
-
-        const wallOptions = [
-          M.cream, M.white, M.beige, M.grey
-        ];
-
-        const info = {
-          width: shop && shop.type === "mall" ? 8.2 : 6.2,
-          depth: shop && shop.type === "mall" ? 7.5 : 6.2,
-          floors: floors,
-          wall: shop ? M.cream :
-            wallOptions[index % wallOptions.length],
-          shop: shop
-        };
-
-        const building = createBuilding(
-          x, z, info, index
-        );
-
-        city.add(building);
-        index++;
+          createBuilding(x, z, index, shop, city);
+          index++;
+        });
       });
     });
   });
 
+  // Royal landmark
+  addSiyalHouse(city);
+
   scene.add(city);
 
   console.log(
-    "Little World: Complete city loaded — " +
-    index + " buildings, " + shops.length + " named shops."
+    "Little World V4 loaded: " +
+    index + " city buildings, " +
+    shops.length + " shops and SIYAL HOUSE."
   );
 
   return city;
@@ -578,4 +654,4 @@ api.buildings = {
 };
 
 })();
-   
+             
