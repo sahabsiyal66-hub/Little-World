@@ -1,0 +1,265 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Little World ❤️</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#9bd8ff;font-family:Arial}
+#game{width:100vw;height:100vh;display:block}
+#title{
+ position:absolute;top:15px;width:100%;
+ text-align:center;color:white;
+ font-size:25px;font-weight:bold;
+ text-shadow:2px 2px 5px #333;
+ pointer-events:none;
+}
+#subtitle{
+ position:absolute;top:48px;width:100%;
+ text-align:center;color:white;font-size:13px;
+ text-shadow:1px 1px 3px #333;
+}
+#controls{
+ position:absolute;bottom:25px;left:20px;
+ display:flex;gap:12px;align-items:end;
+}
+#stick{
+ width:115px;height:115px;border-radius:50%;
+ background:#ffffff55;border:3px solid white;
+ position:relative;touch-action:none;
+}
+#knob{
+ width:48px;height:48px;border-radius:50%;
+ background:#fff;position:absolute;left:31px;top:31px;
+ box-shadow:0 2px 8px #555;
+}
+#buttons{
+ position:absolute;right:20px;bottom:35px;
+ display:flex;flex-direction:column;gap:12px;
+}
+button{
+ border:2px solid white;background:#ff659b;
+ color:white;border-radius:50%;width:65px;height:65px;
+ font-size:14px;font-weight:bold;
+}
+#note{
+ position:absolute;top:85px;width:100%;
+ text-align:center;color:white;
+ text-shadow:1px 1px 3px #333;font-size:12px;
+}
+</style>
+</head>
+<body>
+<div id="title">❤️ LITTLE WORLD ❤️</div>
+<div id="subtitle">Just You & Me</div>
+<div id="note">Our little adventure begins!</div>
+<canvas id="game"></canvas>
+
+<div id="controls">
+ <div id="stick"><div id="knob"></div></div>
+</div>
+<div id="buttons">
+ <button id="jump">JUMP</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x91d5ff);
+scene.fog = new THREE.Fog(0x91d5ff,25,100);
+
+const camera = new THREE.PerspectiveCamera(
+ 65,innerWidth/innerHeight,0.1,200
+);
+
+const renderer = new THREE.WebGLRenderer({
+ canvas:document.getElementById("game"),
+ antialias:true
+});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x668855,2));
+const sun = new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(10,20,10);
+sun.castShadow=true;
+scene.add(sun);
+
+const grass = new THREE.Mesh(
+ new THREE.PlaneGeometry(200,200),
+ new THREE.MeshStandardMaterial({color:0x69b85b})
+);
+grass.rotation.x=-Math.PI/2;
+grass.receiveShadow=true;
+scene.add(grass);
+
+function box(x,y,z,w,h,d,color){
+ const m=new THREE.Mesh(
+  new THREE.BoxGeometry(w,h,d),
+  new THREE.MeshStandardMaterial({color})
+ );
+ m.position.set(x,y,z);
+ m.castShadow=true;
+ m.receiveShadow=true;
+ scene.add(m);
+ return m;
+}
+
+// Roads
+box(0,0.02,0,9,0.05,100,0x444444);
+box(0,0.05,0,0.2,0.02,100,0xffffff);
+
+// Houses
+function house(x,z,color){
+ box(x,1.5,z,6,3,6,color);
+ const roof=new THREE.Mesh(
+  new THREE.ConeGeometry(4.7,2.5,4),
+  new THREE.MeshStandardMaterial({color:0x773d36})
+ );
+ roof.position.set(x,4.2,z);
+ roof.rotation.y=Math.PI/4;
+ scene.add(roof);
+ box(x,0.9,z+3.05,1.2,1.8,0.15,0x633d24);
+ box(x-1.8,2,z+3.08,1.1,1,0.15,0x9ce7ff);
+ box(x+1.8,2,z+3.08,1.1,1,0.15,0x9ce7ff);
+}
+house(-10,-9,0xffd0a1);
+house(10,-9,0xffb5ce);
+house(-10,10,0xf4e5a3);
+house(10,10,0xc2d8ff);
+
+// Trees
+function tree(x,z){
+ const trunk=new THREE.Mesh(
+  new THREE.CylinderGeometry(.25,.35,2),
+  new THREE.MeshStandardMaterial({color:0x74452b})
+ );
+ trunk.position.set(x,1,z);scene.add(trunk);
+ const leaves=new THREE.Mesh(
+  new THREE.SphereGeometry(1.5,12,12),
+  new THREE.MeshStandardMaterial({color:0x218c42})
+ );
+ leaves.position.set(x,2.8,z);scene.add(leaves);
+}
+for(let i=0;i<35;i++){
+ const x=(Math.random()-.5)*65;
+ const z=(Math.random()-.5)*65;
+ if(Math.abs(x)>7) tree(x,z);
+}
+
+// Character
+function character(color){
+ const group=new THREE.Group();
+ const body=new THREE.Mesh(
+  new THREE.CapsuleGeometry(.45,.9,4,8),
+  new THREE.MeshStandardMaterial({color})
+ );
+ body.position.y=1.15;
+ group.add(body);
+ const head=new THREE.Mesh(
+  new THREE.SphereGeometry(.4,16,16),
+  new THREE.MeshStandardMaterial({color:0xffd0ae})
+ );
+ head.position.y=2.05;
+ group.add(head);
+ const hair=new THREE.Mesh(
+  new THREE.SphereGeometry(.41,16,8,0,Math.PI*2,0,Math.PI/2),
+  new THREE.MeshStandardMaterial({color:0x29201b})
+ );
+ hair.position.y=2.28;group.add(hair);
+ return group;
+}
+
+const player=character(0x2777ee);
+scene.add(player);
+player.position.set(-2,0,0);
+
+// Simple car
+const car=new THREE.Group();
+const base=new THREE.Mesh(
+ new THREE.BoxGeometry(2.5,.8,4),
+ new THREE.MeshStandardMaterial({color:0xe83248})
+);
+base.position.y=.8;car.add(base);
+const top=new THREE.Mesh(
+ new THREE.BoxGeometry(1.8,.8,2),
+ new THREE.MeshStandardMaterial({color:0x9ce7ff})
+);
+top.position.y=1.5;car.add(top);
+car.position.set(4,0,-3);
+scene.add(car);
+
+let moveX=0,moveZ=0,velocityY=0,jumping=false;
+const stick=document.getElementById("stick");
+const knob=document.getElementById("knob");
+
+stick.addEventListener("pointermove",e=>{
+ if(e.buttons===0 && e.pointerType!=="touch")return;
+ const r=stick.getBoundingClientRect();
+ let x=e.clientX-r.left-r.width/2;
+ let y=e.clientY-r.top-r.height/2;
+ const len=Math.hypot(x,y);
+ if(len>35){x=x/len*35;y=y/len*35;}
+ knob.style.left=(31+x)+"px";
+ knob.style.top=(31+y)+"px";
+ moveX=x/35;moveZ=y/35;
+});
+stick.addEventListener("pointerdown",e=>{
+ stick.setPointerCapture(e.pointerId);
+});
+function resetStick(){
+ moveX=0;moveZ=0;
+ knob.style.left="31px";knob.style.top="31px";
+}
+stick.addEventListener("pointerup",resetStick);
+stick.addEventListener("pointercancel",resetStick);
+
+document.getElementById("jump").onclick=()=>{
+ if(!jumping){velocityY=.18;jumping=true;}
+};
+
+let last=0;
+function animate(t){
+ requestAnimationFrame(animate);
+ const dt=Math.min((t-last)/16.67,2);last=t;
+
+ player.position.x+=moveX*.13*dt;
+ player.position.z+=moveZ*.13*dt;
+ if(Math.abs(moveX)+Math.abs(moveZ)>.1){
+  player.rotation.y=Math.atan2(moveX,moveZ);
+ }
+ player.position.y+=velocityY*dt;
+ velocityY-=.012*dt;
+ if(player.position.y<0){
+  player.position.y=0;velocityY=0;jumping=false;
+ }
+
+ camera.position.lerp(
+  new THREE.Vector3(
+   player.position.x,
+   player.position.y+5,
+   player.position.z+9
+  ),.08
+ );
+ camera.lookAt(
+  player.position.x,
+  player.position.y+1,
+  player.position.z
+ );
+
+ renderer.render(scene,camera);
+}
+animate(0);
+
+window.addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+  </html>
+  
