@@ -5,50 +5,127 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Little World ❤️</title>
+
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bb8ca}
+html,body{
+ margin:0;
+ width:100%;
+ height:100%;
+ overflow:hidden;
+ background:#83b9df;
+}
 canvas{display:block}
-#loading{position:fixed;inset:0;display:grid;place-items:center;background:#17232d;color:white;font:bold 20px Arial;z-index:5}
-#brand{position:fixed;top:14px;left:0;right:0;text-align:center;color:white;font:bold 18px Arial;letter-spacing:3px;text-shadow:0 2px 8px #000;pointer-events:none}
-#hint{position:fixed;bottom:12px;left:0;right:0;text-align:center;color:white;font:12px Arial;text-shadow:0 2px 5px #000;pointer-events:none}
+#loading{
+ position:fixed;
+ inset:0;
+ display:grid;
+ place-items:center;
+ background:#17232d;
+ color:white;
+ font:bold 19px Arial;
+ text-align:center;
+ padding:20px;
+ z-index:5;
+}
+#brand{
+ position:fixed;
+ top:14px;
+ left:0;
+ right:0;
+ text-align:center;
+ color:white;
+ font:bold 18px Arial;
+ letter-spacing:3px;
+ text-shadow:0 2px 8px #000;
+ pointer-events:none;
+ z-index:2;
+}
+#hint{
+ position:fixed;
+ bottom:12px;
+ left:0;
+ right:0;
+ text-align:center;
+ color:white;
+ font:12px Arial;
+ text-shadow:0 2px 5px #000;
+ pointer-events:none;
+ z-index:2;
+}
 </style>
 </head>
+
 <body>
+
 <div id="loading">Loading Little World ❤️</div>
 <div id="brand">LITTLE WORLD ❤️</div>
 <div id="hint">Little World — City Preview</div>
 
+<!-- LOAD THREE.JS FIRST -->
 <script src="three.min.js"></script>
+
+<!-- LOAD CITY MODULES -->
+<script src="Roads.js"></script>
+<script src="Buildings.js"></script>
+<script src="Sky.js"></script>
+<script src="Ground.js"></script>
+<script src="CityObjects.js"></script>
+<script src="World.js"></script>
+
 <script>
 (function(){
 "use strict";
 
-var loading=document.getElementById("loading");
+const loading=document.getElementById("loading");
+
+function showError(message){
+ loading.style.display="grid";
+ loading.textContent=message;
+ console.error(message);
+}
 
 if(!window.THREE){
- loading.textContent="three.min.js file nahi mili";
+ showError("three.min.js file nahi mili");
  return;
 }
 
 try{
 
-var T=THREE;
-var scene=new T.Scene();
-scene.background=new T.Color(0x9bb8ca);
-scene.fog=new T.Fog(0x9bb8ca,170,340);
+const T=window.THREE;
 
-var camera=new T.PerspectiveCamera(55,innerWidth/innerHeight,0.1,500);
+/* SCENE */
+
+const scene=new T.Scene();
+
+scene.background=new T.Color(0x83b9df);
+scene.fog=new T.Fog(0x83b9df,190,390);
+
+/* CAMERA */
+
+const camera=new T.PerspectiveCamera(
+ 55,
+ window.innerWidth/window.innerHeight,
+ 0.1,
+ 600
+);
+
 camera.position.set(92,78,112);
 camera.lookAt(0,5,0);
 
-var renderer=new T.WebGLRenderer({
+/* RENDERER */
+
+const renderer=new T.WebGLRenderer({
  antialias:false,
  alpha:false,
  powerPreference:"high-performance"
 });
-renderer.setSize(innerWidth,innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));
+
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.setPixelRatio(
+ Math.min(window.devicePixelRatio||1,1.15)
+);
+
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=T.PCFShadowMap;
 
@@ -60,392 +137,120 @@ if(renderer.outputColorSpace!==undefined && T.SRGBColorSpace){
 
 document.body.appendChild(renderer.domElement);
 
-var hemi=new T.HemisphereLight(0xe3f2ff,0x53604a,1.35);
+/* LIGHTING */
+
+const hemi=new T.HemisphereLight(
+ 0xe3f2ff,
+ 0x53604a,
+ 1.2
+);
 scene.add(hemi);
 
-var sun=new T.DirectionalLight(0xffe2bd,1.8);
+const sun=new T.DirectionalLight(0xffe2bd,1.5);
+
 sun.position.set(-75,110,55);
 sun.castShadow=true;
-sun.shadow.mapSize.width=1024;
-sun.shadow.mapSize.height=1024;
+
+sun.shadow.mapSize.width=512;
+sun.shadow.mapSize.height=512;
+
 sun.shadow.camera.left=-125;
 sun.shadow.camera.right=125;
 sun.shadow.camera.top=125;
 sun.shadow.camera.bottom=-125;
 sun.shadow.bias=-0.0003;
+
 scene.add(sun);
 
-var mats={
- grass:new T.MeshStandardMaterial({color:0x526b48,roughness:1}),
- grass2:new T.MeshStandardMaterial({color:0x627c50,roughness:1}),
- road:new T.MeshStandardMaterial({color:0x292f35,roughness:1}),
- sidewalk:new T.MeshStandardMaterial({color:0x9b9b92,roughness:1}),
- concrete:new T.MeshStandardMaterial({color:0xc5b9a5,roughness:1}),
- roof:new T.MeshStandardMaterial({color:0x55565a,roughness:1}),
- wood:new T.MeshStandardMaterial({color:0x654b36,roughness:1}),
- leaf:new T.MeshStandardMaterial({color:0x315b37,roughness:1}),
- leaf2:new T.MeshStandardMaterial({color:0x527c43,roughness:1}),
- metal:new T.MeshStandardMaterial({color:0x333b42,metalness:0.5,roughness:0.5}),
- glass:new T.MeshStandardMaterial({color:0x8eb5c5,metalness:0.2,roughness:0.3}),
- darkGlass:new T.MeshStandardMaterial({color:0x263b4a,roughness:0.3}),
- white:new T.MeshBasicMaterial({color:0xf1eee2}),
- yellow:new T.MeshBasicMaterial({color:0xe6bd55})
-};
+/* BASE TERRAIN */
 
-function box(w,h,d,x,y,z,material,cast){
- var m=new T.Mesh(new T.BoxGeometry(w,h,d),material);
- m.position.set(x,y,z);
- m.castShadow=cast!==false;
- m.receiveShadow=true;
- scene.add(m);
- return m;
+const baseGround=new T.Mesh(
+ new T.PlaneGeometry(360,360),
+ new T.MeshStandardMaterial({
+  color:0x526b48,
+  roughness:1
+ })
+);
+
+baseGround.rotation.x=-Math.PI/2;
+baseGround.position.y=-0.5;
+baseGround.receiveShadow=true;
+
+scene.add(baseGround);
+
+/* CONNECT ALL ENVIRONMENT FILES */
+
+if(!window.LittleWorld || !window.LittleWorld.World){
+ showError("World.js load nahi hui");
+ return;
 }
 
-function cylinder(rt,rb,h,x,y,z,material,segments){
- var m=new T.Mesh(new T.CylinderGeometry(rt,rb,h,segments||10),material);
- m.position.set(x,y,z);
- m.castShadow=true;
- scene.add(m);
- return m;
-}
+const worldLoaded=window.LittleWorld.World.initialize(scene);
 
-function sphere(r,x,y,z,material){
- var m=new T.Mesh(new T.SphereGeometry(r,10,8),material);
- m.position.set(x,y,z);
- m.castShadow=true;
- scene.add(m);
- return m;
-}
-
-/* CITY GROUND */
-box(360,1,360,0,-1,0,mats.grass,false);
-
-/* GREEN AREAS */
-for(var gx=-150;gx<=150;gx+=30){
- for(var gz=-150;gz<=150;gz+=30){
-  if(Math.abs(gx)%60===30 && Math.abs(gz)%60===30){
-   box(28,0.08,28,gx,-0.43,gz,mats.grass2,false);
-  }
- }
-}
-
-/* ROADS */
-function roadX(z){
- box(360,0.16,15,0,-0.32,z,mats.road,false);
- box(360,0.18,2,0,-0.22,z-8.5,mats.sidewalk,false);
- box(360,0.18,2,0,-0.22,z+8.5,mats.sidewalk,false);
- for(var x=-170;x<170;x+=12){
-  box(6,0.025,0.22,x,-0.21,z,mats.yellow,false);
- }
-}
-
-function roadZ(x){
- box(15,0.16,360,x,-0.32,0,mats.road,false);
- box(2,0.18,360,x-8.5,-0.22,0,mats.sidewalk,false);
- box(2,0.18,360,x+8.5,-0.22,0,mats.sidewalk,false);
- for(var z=-170;z<170;z+=12){
-  box(0.22,0.025,6,x,-0.21,z,mats.yellow,false);
- }
-}
-
-[-60,0,60].forEach(roadX);
-[-60,0,60].forEach(roadZ);
-
-/* CROSSWALKS */
-function crosswalk(x,z,vertical){
- for(var i=-4;i<=4;i++){
-  if(vertical){
-   box(0.8,0.035,1.6,x+i*1.15,-0.18,z,mats.white,false);
-  }else{
-   box(1.6,0.035,0.8,x,-0.18,z+i*1.15,mats.white,false);
-  }
- }
-}
-
-[-60,0,60].forEach(function(x){
- [-60,0,60].forEach(function(z){
-  crosswalk(x-9,z,true);
-  crosswalk(x+9,z,true);
-  crosswalk(x,z-9,false);
-  crosswalk(x,z+9,false);
- });
-});
-
-/* BUILDINGS */
-var facade=[
- 0xc9bca9,0xb7c1c3,0xd4c6ad,0xaaaeb0,
- 0xc7b8a8,0xb4b9ad,0xd5d0c2,0x9daeb5
-];
-
-function building(x,z,w,d,h,color,kind){
- var wall=new T.MeshStandardMaterial({color:color,roughness:0.85});
-
- box(w,h,d,x,h/2,z,wall);
- box(w+0.8,0.7,d+0.8,x,h+0.35,z,mats.roof);
-
- box(w*0.28,1.1,d*0.25,x-w*0.2,h+1,z,mats.concrete);
- box(w*0.16,0.7,d*0.2,x+w*0.25,h+0.8,z,mats.roof);
-
- var floors=Math.max(2,Math.floor(h/4));
- var cols=Math.max(2,Math.floor(w/3.1));
- var winW=Math.min(1.65,(w-1)/(cols+0.5));
- var winH=1.45;
-
- for(var f=0;f<floors;f++){
-  for(var c=0;c<cols;c++){
-   var wx=x-w/2+(c+0.7)*(w/(cols+0.1));
-   var wy=2.1+f*3.4;
-   if(wy+winH>h-0.6)continue;
-
-   box(winW,winH,0.12,wx,wy,z+d/2+0.08,mats.glass,false);
-   box(winW,0.12,0.18,wx,wy+winH/2,z+d/2+0.16,mats.concrete,false);
-   box(0.10,winH,0.18,wx,wy,z+d/2+0.16,mats.concrete,false);
-   box(winW,winH,0.12,wx,wy,z-d/2-0.08,mats.glass,false);
-  }
- }
-
- var sideCols=Math.max(2,Math.floor(d/4));
- for(var f2=0;f2<floors;f2++){
-  for(var c2=0;c2<sideCols;c2++){
-   var wz=z-d/2+(c2+0.7)*(d/(sideCols+0.1));
-   var wy2=2.1+f2*3.4;
-   if(wy2+winH<h-0.5){
-    box(0.12,winH,1.45,x+w/2+0.08,wy2,wz,mats.glass,false);
-    box(0.12,winH,1.45,x-w/2-0.08,wy2,wz,mats.glass,false);
-   }
-  }
- }
-
- box(1.7,2.6,0.18,x,1.3,z+d/2+0.16,mats.darkGlass,false);
- box(w+0.3,0.25,0.35,x,3.1,z+d/2+0.2,mats.concrete,false);
-
- if(kind==="tower"){
-  box(w*0.7,0.45,d*0.7,x,h+0.9,z,mats.metal);
- }
-}
-
-var blocks=[
- [-30,-30],[30,-30],[-90,-30],[90,-30],
- [-30,30],[30,30],[-90,30],[90,30],
- [-30,-90],[30,-90],[-90,-90],[90,-90],
- [-30,90],[30,90],[-90,90],[90,90]
-];
-
-for(var b=0;b<blocks.length;b++){
- var bx=blocks[b][0];
- var bz=blocks[b][1];
-
- for(var k=0;k<2;k++){
-  var xx=bx+(k===0?-6:6);
-  var ww=k===0?12:11;
-  var hh=18+((b*7+k*11)%5)*5;
-  var dd=14;
-  var col=facade[(b+k)%facade.length];
-
-  building(xx,bz,ww,dd,hh,col,hh>30?"tower":"normal");
- }
-}
-
-building(-115,-112,20,20,52,0x9eafb8,"tower");
-building(112,-112,22,20,65,0xb9c4c6,"tower");
-building(-115,112,22,20,58,0xb8b1a4,"tower");
-building(112,112,20,22,48,0x9caeb4,"tower");
-
-/* SHOPS */
-function shop(x,z,color){
- var base=new T.MeshStandardMaterial({color:0xd8c6a9,roughness:0.8});
- box(16,7,10,x,3.5,z,base);
- box(16.5,0.7,10.5,x,7.2,z,mats.roof);
- box(14,1.5,0.22,x,6.2,z+5.12,new T.MeshStandardMaterial({color:color}),false);
- box(5,3.5,0.2,x-3.7,2.2,z+5.12,mats.glass,false);
- box(5,3.5,0.2,x+3.7,2.2,z+5.12,mats.glass,false);
- box(2,3.5,0.2,x,2.2,z+5.12,mats.darkGlass,false);
- box(16.8,0.35,1,x,0.4,z+5.3,mats.concrete,false);
-}
-
-shop(-25,-17,0x9a5736);
-shop(25,-17,0x345b75);
-shop(-25,17,0x69794c);
-shop(25,17,0x8a6740);
-
-/* TREES */
-function tree(x,z,s){
- s=s||1;
- cylinder(0.35*s,0.55*s,4*s,x,2*s,z,mats.wood,8);
- sphere(2.2*s,x,4.2*s,z,mats.leaf);
- sphere(1.65*s,x-1.1*s,4.5*s,z+0.3*s,mats.leaf2);
- sphere(1.7*s,x+1.0*s,4.6*s,z-0.4*s,mats.leaf);
- sphere(1.4*s,x,5.7*s,z,mats.leaf2);
-}
-
-function palm(x,z,s){
- cylinder(0.25*s,0.42*s,7*s,x,3.5*s,z,mats.wood,9);
-
- for(var i=0;i<7;i++){
-  var a=i*Math.PI*2/7;
-  var leafMesh=new T.Mesh(
-   new T.ConeGeometry(0.55*s,5*s,5),
-   new T.MeshStandardMaterial({color:i%2?0x326c3e:0x477c42,roughness:1})
-  );
-
-  leafMesh.position.set(
-   x+Math.cos(a)*1.5*s,
-   7*s,
-   z+Math.sin(a)*1.5*s
-  );
-  leafMesh.rotation.z=Math.cos(a)*0.65;
-  leafMesh.rotation.x=Math.sin(a)*0.65;
-  leafMesh.castShadow=true;
-  scene.add(leafMesh);
- }
- sphere(0.45*s,x,7*s,z,mats.leaf2);
-}
-
-for(var side=-1;side<=1;side+=2){
- for(var p=-150;p<=150;p+=24){
-  palm(p,side*12,0.85);
-  palm(side*12,p,0.85);
- }
-}
-
-/* PARK */
-box(37,0.18,37,-90,-0.32,0,mats.grass2,false);
-
-for(var tx=-103;tx<=-77;tx+=8){
- for(var tz=-13;tz<=13;tz+=9){
-  tree(tx,tz,0.75);
- }
-}
-
-box(2,0.1,30,-90,-0.18,0,mats.sidewalk,false);
-box(30,0.1,2,-90,-0.18,0,mats.sidewalk,false);
-
-/* STREET LIGHTS */
-function streetLight(x,z){
- cylinder(0.10,0.14,6,x,3,z,mats.metal,8);
- box(1.8,0.13,0.13,x+0.7,5.8,z,mats.metal,false);
- sphere(0.35,x+1.45,5.65,z,
-  new T.MeshBasicMaterial({color:0xffe7a8}));
-}
-
-for(var lp=-150;lp<=150;lp+=30){
- streetLight(lp,10);
- streetLight(lp,-10);
- streetLight(10,lp);
- streetLight(-10,lp);
-}
-
-/* PARKED CARS */
-function car(x,z,color,rotation){
- var group=new T.Group();
-
- var bodyMat=new T.MeshStandardMaterial({
-  color:color,metalness:0.3,roughness:0.4
- });
- var windowMat=new T.MeshStandardMaterial({
-  color:0x8da9b6,metalness:0.2,roughness:0.3
- });
- var tireMat=new T.MeshStandardMaterial({
-  color:0x17191b,roughness:1
- });
-
- var lower=new T.Mesh(new T.BoxGeometry(5.2,1.25,2.5),bodyMat);
- lower.position.y=1;
- group.add(lower);
-
- var top=new T.Mesh(new T.BoxGeometry(2.9,1.05,2.15),windowMat);
- top.position.set(-0.25,2.05,0);
- group.add(top);
-
- for(var wx=-1;wx<=1;wx+=2){
-  for(var wz=-1;wz<=1;wz+=2){
-   var wheel=new T.Mesh(
-    new T.CylinderGeometry(0.55,0.55,0.35,12),
-    tireMat
-   );
-   wheel.rotation.x=Math.PI/2;
-   wheel.position.set(wx*1.65,0.65,wz*1.25);
-   group.add(wheel);
-  }
- }
-
- group.position.set(x,0,z);
- group.rotation.y=rotation||0;
-
- group.traverse(function(o){
-  if(o.isMesh){
-   o.castShadow=true;
-   o.receiveShadow=true;
-  }
- });
-
- scene.add(group);
-}
-
-car(-45,-5,0x9c3430,Math.PI/2);
-car(44,5,0x263e58,Math.PI/2);
-car(5,-45,0xb6b7b2,0);
-car(-5,45,0x536b4e,0);
-
-/* DISTANT CITY SKYLINE */
-var distantMat=new T.MeshStandardMaterial({color:0x718794,roughness:1});
-
-for(var q=0;q<28;q++){
- var angle=q/28*Math.PI*2;
- var radius=155;
- var w=8+(q%4)*3;
- var h=18+(q%7)*7;
-
- var distant=new T.Mesh(
-  new T.BoxGeometry(w,h,10),
-  distantMat
- );
-
- distant.position.set(
-  Math.cos(angle)*radius,
-  h/2-0.5,
-  Math.sin(angle)*radius
- );
-
- scene.add(distant);
+if(!worldLoaded){
+ showError("City files mein se koi file load nahi hui. GitHub file names check karo.");
+ return;
 }
 
 /* CAMERA PREVIEW */
-var clock=new T.Clock();
-var running=true;
+
+const clock=new T.Clock();
 
 function animate(){
- if(!running)return;
+
  requestAnimationFrame(animate);
 
- var t=clock.getElapsedTime();
+const delta=Math.min(clock.getDelta(),0.05);
+const elapsed=clock.elapsedTime;
 
- camera.position.x=92+Math.sin(t*0.035)*5;
- camera.position.z=112+Math.cos(t*0.035)*5;
- camera.lookAt(0,5,0);
+/* Update clouds */
 
- renderer.render(scene,camera);
+window.LittleWorld.World.update(delta);
+
+/* Slow city preview camera */
+
+camera.position.x=92+Math.sin(elapsed*0.035)*5;
+camera.position.z=112+Math.cos(elapsed*0.035)*5;
+
+camera.lookAt(0,5,0);
+
+renderer.render(scene,camera);
 }
+
+/* RESIZE */
+
+window.addEventListener("resize",function(){
+
+ camera.aspect=window.innerWidth/window.innerHeight;
+ camera.updateProjectionMatrix();
+
+ renderer.setSize(
+  window.innerWidth,
+  window.innerHeight
+ );
+
+ renderer.setPixelRatio(
+  Math.min(window.devicePixelRatio||1,1.15)
+ );
+});
+
+/* START */
 
 animate();
 
-window.addEventListener("resize",function(){
- camera.aspect=innerWidth/innerHeight;
- camera.updateProjectionMatrix();
- renderer.setSize(innerWidth,innerHeight);
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));
-});
-
 loading.style.display="none";
 
+console.log("Little World environment started successfully ❤️");
+
 }catch(error){
- loading.style.display="grid";
- loading.textContent="Game error: "+error.message;
- console.error(error);
+
+ showError("Game error: "+error.message);
+
 }
 
 })();
 </script>
+
 </body>
  </html>
  
