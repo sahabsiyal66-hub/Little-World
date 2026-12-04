@@ -1,8 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   GROUND.JS — ONE LARGE REALISTIC PARK V3
+   GROUND.JS — ONE LARGE REALISTIC PARK V3.1
    Three.js r128 compatible
-   Park location: North side of city
+   Separate park location: Z = -132
 */
 
 (function () {
@@ -23,7 +23,7 @@ ground.name = "LittleWorld_MainPark_V3";
 /* PARK LOCATION */
 
 const PX = 0;
-const PZ = 132;
+const PZ = -132;
 const Y = -0.43;
 
 /* MATERIALS */
@@ -357,7 +357,7 @@ window.LittleWorld.addGround = function(scene) {
   return true;
 };
 
-console.log("Little World: One Large Park V3 loaded ❤️");
+console.log("Little World: One Large Park V3.1 loaded ❤️");
 
 })();
    
