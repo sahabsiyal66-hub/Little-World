@@ -1,476 +1,277 @@
 
 /* LITTLE WORLD ❤️
-   STAGE 1 — REALISTIC CITY BUILDINGS
-   Compatible with Three.js r128
+   BUILDINGS.JS — CITY BUILDINGS UPGRADE
+   Three.js r128 compatible
 */
 
 (function () {
 "use strict";
 
 const T = window.THREE;
-
 if (!T) {
-  console.error("Buildings.js: Three.js not loaded");
+  console.error("Three.js not loaded");
   return;
 }
 
-window.LittleWorld = window.LittleWorld || {};
-
-const buildings = new T.Group();
-buildings.name = "LittleWorld_Buildings";
+const api = window.LittleWorld = window.LittleWorld || {};
 
 const materials = {
   concrete: new T.MeshStandardMaterial({
-    color: 0xc8bca9,
-    roughness: 0.9
+    color: 0xc5b9a7, roughness: 0.92
   }),
-
   cream: new T.MeshStandardMaterial({
-    color: 0xd8cbb8,
-    roughness: 0.9
+    color: 0xe4d7bd, roughness: 0.9
   }),
-
-  grey: new T.MeshStandardMaterial({
-    color: 0xaeb9bc,
-    roughness: 0.9
+  white: new T.MeshStandardMaterial({
+    color: 0xe9e7df, roughness: 0.85
   }),
-
-  brick: new T.MeshStandardMaterial({
-    color: 0xa87961,
-    roughness: 1
+  dark: new T.MeshStandardMaterial({
+    color: 0x303b43, roughness: 0.55
   }),
-
-  roof: new T.MeshStandardMaterial({
-    color: 0x55565a,
-    roughness: 0.95
-  }),
-
   glass: new T.MeshStandardMaterial({
-    color: 0x789eaf,
-    metalness: 0.25,
+    color: 0x47788c,
+    metalness: 0.55,
+    roughness: 0.22,
+    transparent: true,
+    opacity: 0.88
+  }),
+  glassDark: new T.MeshStandardMaterial({
+    color: 0x263f50,
+    metalness: 0.4,
     roughness: 0.25
   }),
-
-  darkGlass: new T.MeshStandardMaterial({
-    color: 0x253c4b,
-    metalness: 0.2,
-    roughness: 0.3
-  }),
-
-  frame: new T.MeshStandardMaterial({
-    color: 0xe2d7c5,
-    roughness: 0.8
-  }),
-
   metal: new T.MeshStandardMaterial({
-    color: 0x454d52,
-    metalness: 0.55,
+    color: 0x626b70,
+    metalness: 0.7,
     roughness: 0.4
+  }),
+  wood: new T.MeshStandardMaterial({
+    color: 0x68452e, roughness: 0.8
+  }),
+  roof: new T.MeshStandardMaterial({
+    color: 0x77736c, roughness: 1
+  }),
+  gold: new T.MeshStandardMaterial({
+    color: 0xc49a52, metalness: 0.45, roughness: 0.5
   })
 };
 
-function addBox(group, w, h, d, x, y, z, material) {
+function box(group, w, h, d, mat, x, y, z) {
   const mesh = new T.Mesh(
     new T.BoxGeometry(w, h, d),
-    material
+    mat
   );
-
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-
   group.add(mesh);
   return mesh;
 }
 
-/* WINDOW ON FRONT WALL */
+function frontWindow(group, x, y, z, w, h, depth) {
+  box(group, w + 0.28, h + 0.28, 0.16,
+      materials.dark, x, y, z);
 
-function frontWindow(group, x, y, z, w, h) {
-  addBox(
-    group, w, h, 0.13,
-    x, y, z,
-    materials.glass
-  );
+  box(group, w, h, 0.08,
+      materials.glass, x, y, z + 0.10);
 
-  addBox(
-    group, w + 0.22, 0.12, 0.18,
-    x, y + h / 2, z + 0.04,
-    materials.frame
-  );
+  box(group, 0.09, h, 0.10,
+      materials.metal, x, y, z + 0.16);
 
-  addBox(
-    group, w + 0.22, 0.12, 0.18,
-    x, y - h / 2, z + 0.04,
-    materials.frame
-  );
+  box(group, w, 0.07, 0.10,
+      materials.metal, x, y, z + 0.16);
 
-  addBox(
-    group, 0.12, h + 0.2, 0.18,
-    x - w / 2, y, z + 0.04,
-    materials.frame
-  );
-
-  addBox(
-    group, 0.12, h + 0.2, 0.18,
-    x + w / 2, y, z + 0.04,
-    materials.frame
-  );
-
-  addBox(
-    group, 0.07, h, 0.20,
-    x, y, z + 0.07,
-    materials.metal
-  );
+  box(group, w, 0.07, 0.10,
+      materials.metal, x, y - h / 2, z + 0.16);
 }
-
-/* SIDE WALL WINDOW */
 
 function sideWindow(group, x, y, z, w, h) {
-  addBox(
-    group, 0.13, h, w,
-    x, y, z,
-    materials.glass
-  );
+  box(group, 0.16, h + 0.28, w + 0.28,
+      materials.dark, x, y, z);
 
-  addBox(
-    group, 0.18, h + 0.2, 0.12,
-    x + 0.04, y, z - w / 2,
-    materials.frame
-  );
+  box(group, 0.08, h, w,
+      materials.glass, x + 0.10, y, z);
 
-  addBox(
-    group, 0.18, h + 0.2, 0.12,
-    x + 0.04, y, z + w / 2,
-    materials.frame
-  );
+  box(group, 0.10, h, 0.08,
+      materials.metal, x + 0.16, y, z);
 
-  addBox(
-    group, 0.18, 0.12, w + 0.2,
-    x + 0.04, y + h / 2, z,
-    materials.frame
-  );
-
-  addBox(
-    group, 0.18, 0.12, w + 0.2,
-    x + 0.04, y - h / 2, z,
-    materials.frame
-  );
+  box(group, 0.10, 0.07, w,
+      materials.metal, x + 0.16, y, z);
 }
 
-/* BUILDING CREATOR */
+function balcony(group, x, y, z, width) {
+  box(group, width + 0.8, 0.22, 1.1,
+      materials.concrete, x, y, z + 0.65);
 
-function createBuilding(options) {
-  const o = options || {};
+  box(group, width + 0.8, 0.10, 0.10,
+      materials.metal, x, y + 0.72, z + 1.15);
 
-  const width = o.width || 14;
-  const depth = o.depth || 14;
-  const height = o.height || 20;
+  for (let i = 0; i <= 5; i++) {
+    const px = x - width / 2 + i * width / 5;
+    box(group, 0.055, 0.7, 0.055,
+        materials.metal, px, y + 0.36, z + 1.15);
+  }
+}
 
-  const x = o.x || 0;
-  const z = o.z || 0;
-
-  const wallMaterial = o.material || materials.concrete;
-
+function createBuilding(x, z, style, floors, shop) {
   const group = new T.Group();
-  group.name = o.name || "City_Building";
+
+  const width = style.width;
+  const depth = style.depth;
+  const floorH = 3.2;
+  const height = floors * floorH;
+
+  const wall = style.wall;
+  const baseY = height / 2;
+
+  box(group, width, height, depth,
+      wall, 0, baseY, 0);
+
+  // Ground-floor shopfront
+  if (shop) {
+    box(group, width + 0.15, 0.22, depth + 0.15,
+        materials.dark, 0, 3.05, 0);
+
+    box(group, width - 1.0, 2.2, 0.12,
+        materials.glassDark, 0, 1.85, depth / 2 + 0.09);
+
+    box(group, 1.15, 2.2, 0.18,
+        materials.wood, -width / 2 + 0.85, 1.85,
+        depth / 2 + 0.15);
+
+    box(group, width + 0.5, 0.55, 0.35,
+        style.sign, 0, 3.65, depth / 2 + 0.18);
+
+    box(group, width + 0.3, 0.12, 0.65,
+        materials.dark, 0, 3.28, depth / 2 + 0.28);
+  } else {
+    box(group, 1.4, 2.5, 0.18,
+        materials.wood, 0, 1.3, depth / 2 + 0.12);
+
+    box(group, 2.1, 0.18, 0.25,
+        materials.gold, 0, 2.75, depth / 2 + 0.14);
+  }
+
+  // Upper-floor windows and balconies
+  for (let f = 1; f < floors; f++) {
+    const y = f * floorH + 1.45;
+
+    for (let j = 0; j < 2; j++) {
+      const wx = j === 0 ? -width * 0.25 : width * 0.25;
+
+      frontWindow(
+        group, wx, y, depth / 2 + 0.04,
+        1.35, 1.75, depth
+      );
+
+      if (f % 2 === 0) {
+        balcony(
+          group, wx, y - 1.1,
+          depth / 2 + 0.05, 1.45
+        );
+      }
+    }
+
+    // Side windows
+    sideWindow(
+      group,
+      width / 2 + 0.04,
+      y,
+      -depth * 0.22,
+      1.2,
+      1.65
+    );
+
+    sideWindow(
+      group,
+      width / 2 + 0.04,
+      y,
+      depth * 0.22,
+      1.2,
+      1.65
+    );
+  }
+
+  // Roof border and rooftop room
+  box(group, width + 0.5, 0.35, depth + 0.5,
+      materials.roof, 0, height + 0.15, 0);
+
+  box(group, width * 0.35, 1.5, depth * 0.35,
+      materials.concrete, 0, height + 1.0, 0);
+
+  // Roof water tank
+  box(group, 1.5, 1.4, 1.5,
+      materials.dark, width * 0.28,
+      height + 1.1, -depth * 0.25);
+
+  // Front entrance steps
+  if (shop) {
+    box(group, 2.8, 0.18, 0.75,
+        materials.concrete, 0, 0.09, depth / 2 + 0.55);
+  }
+
   group.position.set(x, 0, z);
-
-  /* Main structure */
-  addBox(
-    group,
-    width,
-    height,
-    depth,
-    0,
-    height / 2,
-    0,
-    wallMaterial
-  );
-
-  /* Roof */
-  addBox(
-    group,
-    width + 0.5,
-    0.55,
-    depth + 0.5,
-    0,
-    height + 0.25,
-    0,
-    materials.roof
-  );
-
-  /* Roof room */
-  addBox(
-    group,
-    width * 0.28,
-    1.2,
-    depth * 0.25,
-    -width * 0.2,
-    height + 1.1,
-    0,
-    materials.concrete
-  );
-
-  /* Front windows */
-  const floors = Math.max(1, Math.floor(height / 4));
-  const columns = Math.max(2, Math.floor(width / 3.2));
-
-  const windowWidth = Math.min(1.8, width / (columns + 1));
-  const windowHeight = 1.65;
-
-  for (let floor = 0; floor < floors; floor++) {
-    const y = 2.5 + floor * 3.5;
-
-    if (y + windowHeight / 2 > height - 0.5) {
-      continue;
-    }
-
-    for (let col = 0; col < columns; col++) {
-      const wx =
-        -width / 2 +
-        (col + 1) * width / (columns + 1);
-
-      frontWindow(
-        group,
-        wx,
-        y,
-        depth / 2 + 0.09,
-        windowWidth,
-        windowHeight
-      );
-
-      frontWindow(
-        group,
-        wx,
-        y,
-        -depth / 2 - 0.09,
-        windowWidth,
-        windowHeight
-      );
-    }
-  }
-
-  /* Side windows */
-  const sideColumns = Math.max(2, Math.floor(depth / 4));
-
-  for (let floor = 0; floor < floors; floor++) {
-    const y = 2.5 + floor * 3.5;
-
-    if (y + windowHeight / 2 > height - 0.5) {
-      continue;
-    }
-
-    for (let col = 0; col < sideColumns; col++) {
-      const wz =
-        -depth / 2 +
-        (col + 1) * depth / (sideColumns + 1);
-
-      sideWindow(
-        group,
-        width / 2 + 0.09,
-        y,
-        wz,
-        1.5,
-        windowHeight
-      );
-
-      sideWindow(
-        group,
-        -width / 2 - 0.09,
-        y,
-        wz,
-        1.5,
-        windowHeight
-      );
-    }
-  }
-
-  /* Entrance */
-  addBox(
-    group,
-    1.8,
-    2.7,
-    0.18,
-    0,
-    1.35,
-    depth / 2 + 0.12,
-    materials.darkGlass
-  );
-
-  /* Entrance canopy */
-  addBox(
-    group,
-    3.2,
-    0.22,
-    1.1,
-    0,
-    3,
-    depth / 2 + 0.55,
-    materials.roof
-  );
-
-  /* Base trim */
-  addBox(
-    group,
-    width + 0.15,
-    0.3,
-    depth + 0.15,
-    0,
-    0.18,
-    0,
-    materials.frame
-  );
-
-  buildings.add(group);
   return group;
 }
 
-/* SHOP CREATOR */
+function addBuildings(scene) {
+  const city = new T.Group();
 
-function createShop(options) {
-  const o = options || {};
+  const styles = [
+    {
+      width: 11, depth: 10,
+      wall: materials.cream,
+      sign: materials.gold
+    },
+    {
+      width: 12, depth: 11,
+      wall: materials.concrete,
+      sign: materials.dark
+    },
+    {
+      width: 10, depth: 10,
+      wall: materials.white,
+      sign: materials.gold
+    },
+    {
+      width: 12, depth: 10,
+      wall: materials.cream,
+      sign: materials.dark
+    }
+  ];
 
-  const x = o.x || 0;
-  const z = o.z || 0;
+  const positions = [
+    [-42, -42], [-18, -42],
+    [-42, -18], [-18, -18],
+    [18, -42], [42, -42],
+    [18, -18], [42, -18],
+    [-42, 18], [-18, 18],
+    [-42, 42], [-18, 42],
+    [18, 18], [42, 18],
+    [18, 42], [42, 42]
+  ];
 
-  const group = new T.Group();
-  group.name = o.name || "City_Shop";
-  group.position.set(x, 0, z);
+  positions.forEach(function (p, i) {
+    const shop = i === 1 || i === 6 ||
+                 i === 9 || i === 14;
 
-  const wall = o.material || materials.cream;
+    const style = styles[i % styles.length];
+    const floors = shop ? 2 : 2 + (i % 3);
 
-  addBox(group, 16, 7, 10, 0, 3.5, 0, wall);
-  addBox(group, 16.5, 0.6, 10.5, 0, 7.3, 0, materials.roof);
+    const building = createBuilding(
+      p[0], p[1], style, floors, shop
+    );
 
-  /* Shop sign */
-  addBox(
-    group,
-    13,
-    1.25,
-    0.2,
-    0,
-    6.15,
-    5.12,
-    materials.brick
-  );
-
-  /* Shop windows */
-  addBox(
-    group,
-    5,
-    3.5,
-    0.16,
-    -3.7,
-    2.2,
-    5.08,
-    materials.glass
-  );
-
-  addBox(
-    group,
-    5,
-    3.5,
-    0.16,
-    3.7,
-    2.2,
-    5.08,
-    materials.glass
-  );
-
-  /* Entrance */
-  addBox(
-    group,
-    2,
-    3.5,
-    0.18,
-    0,
-    2.2,
-    5.1,
-    materials.darkGlass
-  );
-
-  /* Front step */
-  addBox(
-    group,
-    16.8,
-    0.3,
-    1.2,
-    0,
-    0.15,
-    5.5,
-    materials.frame
-  );
-
-  buildings.add(group);
-  return group;
-}
-
-/* CITY BUILDING PLACEMENT */
-
-const cityBuildings = [
-  {x:-36,z:-36,w:12,d:14,h:24,c:0xc9bca9},
-  {x:-24,z:-36,w:11,d:14,h:32,c:0xb7c1c3},
-  {x:24,z:-36,w:12,d:14,h:27,c:0xd4c6ad},
-  {x:36,z:-36,w:11,d:14,h:40,c:0xaaaeb0},
-
-  {x:-36,z:36,w:12,d:14,h:30,c:0xc7b8a8},
-  {x:-24,z:36,w:11,d:14,h:22,c:0xb4b9ad},
-  {x:24,z:36,w:12,d:14,h:36,c:0xd5d0c2},
-  {x:36,z:36,w:11,d:14,h:26,c:0x9daeb5},
-
-  {x:-96,z:-36,w:18,d:16,h:38,c:0xc9bca9},
-  {x:96,z:-36,w:18,d:16,h:46,c:0xb7c1c3},
-  {x:-96,z:36,w:18,d:16,h:34,c:0xd4c6ad},
-  {x:96,z:36,w:18,d:16,h:42,c:0xaaaeb0},
-
-  {x:-36,z:-96,w:16,d:18,h:30,c:0xc7b8a8},
-  {x:36,z:-96,w:16,d:18,h:44,c:0xb4b9ad},
-  {x:-36,z:96,w:16,d:18,h:36,c:0xd5d0c2},
-  {x:36,z:96,w:16,d:18,h:28,c:0x9daeb5}
-];
-
-cityBuildings.forEach(function(b, index) {
-  createBuilding({
-    x:b.x,
-    z:b.z,
-    width:b.w,
-    depth:b.d,
-    height:b.h,
-    material:new T.MeshStandardMaterial({
-      color:b.c,
-      roughness:0.88
-    }),
-    name:"City_Building_"+(index+1)
+    city.add(building);
   });
-});
 
-/* FOUR CITY SHOPS */
+  scene.add(city);
+  return city;
+}
 
-createShop({x:-25,z:-17,name:"Shop_1"});
-createShop({x:25,z:-17,name:"Shop_2"});
-createShop({x:-25,z:17,name:"Shop_3"});
-createShop({x:25,z:17,name:"Shop_4"});
-
-/* CONNECT TO MAIN WORLD */
-
-window.LittleWorld.buildings = buildings;
-
-window.LittleWorld.addBuildings = function(scene) {
-  if (!scene || !scene.isScene) {
-    console.error("Buildings.js: Valid Three.js scene required");
-    return false;
-  }
-
-  if (buildings.parent !== scene) {
-    scene.add(buildings);
-  }
-
-  return true;
+api.buildings = {
+  addBuildings: addBuildings
 };
 
-window.LittleWorld.createBuilding = createBuilding;
-window.LittleWorld.createShop = createShop;
-
-console.log("Little World Buildings loaded successfully");
-
 })();
+ 
