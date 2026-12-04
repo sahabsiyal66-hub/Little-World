@@ -14,8 +14,12 @@ html,body{
  height:100%;
  overflow:hidden;
  background:#83b9df;
+ touch-action:none;
 }
-canvas{display:block}
+canvas{
+ display:block;
+ touch-action:none;
+}
 #loading{
  position:fixed;
  inset:0;
@@ -60,12 +64,10 @@ canvas{display:block}
 
 <div id="loading">Loading Little World ❤️</div>
 <div id="brand">LITTLE WORLD ❤️</div>
-<div id="hint">Little World — City Preview</div>
+<div id="hint">1 Finger: Move Camera • 2 Fingers: Zoom</div>
 
-<!-- LOAD THREE.JS FIRST -->
 <script src="three.min.js"></script>
 
-<!-- LOAD CITY MODULES -->
 <script src="Roads.js"></script>
 <script src="Buildings.js"></script>
 <script src="Sky.js"></script>
@@ -104,14 +106,34 @@ scene.fog=new T.Fog(0x83b9df,190,390);
 /* CAMERA */
 
 const camera=new T.PerspectiveCamera(
- 55,
+ 65,
  window.innerWidth/window.innerHeight,
  0.1,
  600
 );
 
-camera.position.set(92,78,112);
-camera.lookAt(0,5,0);
+const target=new T.Vector3(0,3,0);
+
+let cameraRadius=45;
+let cameraTheta=0;
+let cameraPhi=1.30;
+
+function updateCamera(){
+
+ cameraPhi=Math.max(0.45,Math.min(1.48,cameraPhi));
+ cameraRadius=Math.max(18,Math.min(100,cameraRadius));
+
+ camera.position.set(
+  target.x+cameraRadius*Math.sin(cameraPhi)*Math.sin(cameraTheta),
+  target.y+cameraRadius*Math.cos(cameraPhi),
+  target.z+cameraRadius*Math.sin(cameraPhi)*Math.cos(cameraTheta)
+ );
+
+ camera.lookAt(target);
+ camera.updateMatrixWorld();
+}
+
+updateCamera();
 
 /* RENDERER */
 
@@ -178,7 +200,7 @@ baseGround.receiveShadow=true;
 
 scene.add(baseGround);
 
-/* CONNECT ALL ENVIRONMENT FILES */
+/* LOAD WORLD */
 
 if(!window.LittleWorld || !window.LittleWorld.World){
  showError("World.js load nahi hui");
@@ -192,7 +214,130 @@ if(!worldLoaded){
  return;
 }
 
-/* CAMERA PREVIEW */
+/* TOUCH CAMERA CONTROLS */
+
+const canvas=renderer.domElement;
+const activePointers=new Map();
+
+let lastX=0;
+let lastY=0;
+let lastPinchDistance=0;
+
+function pointerDistance(){
+
+ const points=Array.from(activePointers.values());
+
+ if(points.length<2) return 0;
+
+ const dx=points[0].x-points[1].x;
+ const dy=points[0].y-points[1].y;
+
+ return Math.sqrt(dx*dx+dy*dy);
+}
+
+canvas.addEventListener("pointerdown",function(event){
+
+ event.preventDefault();
+
+ canvas.setPointerCapture(event.pointerId);
+
+ activePointers.set(event.pointerId,{
+  x:event.clientX,
+  y:event.clientY
+ });
+
+ if(activePointers.size===1){
+  lastX=event.clientX;
+  lastY=event.clientY;
+ }
+
+ if(activePointers.size===2){
+  lastPinchDistance=pointerDistance();
+ }
+
+});
+
+canvas.addEventListener("pointermove",function(event){
+
+ if(!activePointers.has(event.pointerId)) return;
+
+ event.preventDefault();
+
+ const old=activePointers.get(event.pointerId);
+
+ activePointers.set(event.pointerId,{
+  x:event.clientX,
+  y:event.clientY
+ });
+
+ if(activePointers.size===1){
+
+  const dx=event.clientX-lastX;
+  const dy=event.clientY-lastY;
+
+  cameraTheta-=dx*0.005;
+  cameraPhi+=dy*0.004;
+
+  updateCamera();
+
+  lastX=event.clientX;
+  lastY=event.clientY;
+
+ }else if(activePointers.size===2){
+
+  const newDistance=pointerDistance();
+
+  if(lastPinchDistance>0 && newDistance>0){
+
+   const change=newDistance-lastPinchDistance;
+
+   cameraRadius-=change*0.07;
+
+   updateCamera();
+  }
+
+  lastPinchDistance=newDistance;
+ }
+
+});
+
+function endPointer(event){
+
+ activePointers.delete(event.pointerId);
+
+ if(activePointers.size===1){
+
+  const remaining=Array.from(activePointers.values())[0];
+
+  lastX=remaining.x;
+  lastY=remaining.y;
+
+ }else if(activePointers.size===2){
+
+  lastPinchDistance=pointerDistance();
+
+ }else{
+
+  lastPinchDistance=0;
+ }
+}
+
+canvas.addEventListener("pointerup",endPointer);
+canvas.addEventListener("pointercancel",endPointer);
+canvas.addEventListener("lostpointercapture",endPointer);
+
+/* MOUSE WHEEL ZOOM */
+
+canvas.addEventListener("wheel",function(event){
+
+ event.preventDefault();
+
+ cameraRadius+=event.deltaY*0.04;
+ updateCamera();
+
+},{passive:false});
+
+/* ANIMATION */
 
 const clock=new T.Clock();
 
@@ -200,21 +345,11 @@ function animate(){
 
  requestAnimationFrame(animate);
 
-const delta=Math.min(clock.getDelta(),0.05);
-const elapsed=clock.elapsedTime;
+ const delta=Math.min(clock.getDelta(),0.05);
 
-/* Update clouds */
+ window.LittleWorld.World.update(delta);
 
-window.LittleWorld.World.update(delta);
-
-/* Slow city preview camera */
-
-camera.position.x=92+Math.sin(elapsed*0.035)*5;
-camera.position.z=112+Math.cos(elapsed*0.035)*5;
-
-camera.lookAt(0,5,0);
-
-renderer.render(scene,camera);
+ renderer.render(scene,camera);
 }
 
 /* RESIZE */
@@ -240,7 +375,7 @@ animate();
 
 loading.style.display="none";
 
-console.log("Little World environment started successfully ❤️");
+console.log("Little World camera controls started ❤️");
 
 }catch(error){
 
