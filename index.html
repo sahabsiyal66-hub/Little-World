@@ -3,11 +3,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#17232d">
 <title>Little World ❤️</title>
 
 <style>
 *{box-sizing:border-box}
+
 html,body{
  margin:0;
  width:100%;
@@ -16,38 +18,80 @@ html,body{
  background:#83b9df;
  touch-action:none;
 }
+
 canvas{
  display:block;
+ width:100%;
+ height:100%;
  touch-action:none;
 }
-#loading{
+
+#loading,#startScreen{
  position:fixed;
  inset:0;
- display:grid;
- place-items:center;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ flex-direction:column;
  background:#17232d;
  color:white;
- font:bold 19px Arial;
+ font-family:Arial,sans-serif;
  text-align:center;
+ z-index:10;
  padding:20px;
- z-index:5;
 }
+
+#loading{
+ font-size:19px;
+ font-weight:bold;
+}
+
+#startScreen{
+ display:none;
+ background:linear-gradient(145deg,#17232d,#344b52);
+}
+
+#startScreen h1{
+ font-size:25px;
+ letter-spacing:3px;
+ margin:0 0 12px;
+}
+
+#startScreen p{
+ font-size:14px;
+ line-height:1.6;
+ color:#d9e4e8;
+}
+
+#startButton{
+ margin-top:18px;
+ padding:15px 34px;
+ border:1px solid #e8c783;
+ border-radius:30px;
+ background:linear-gradient(135deg,#d7b36b,#96713c);
+ color:#171717;
+ font-size:16px;
+ font-weight:bold;
+ letter-spacing:1px;
+}
+
 #brand{
  position:fixed;
- top:14px;
+ top:12px;
  left:0;
  right:0;
  text-align:center;
  color:white;
- font:bold 18px Arial;
+ font:bold 17px Arial;
  letter-spacing:3px;
  text-shadow:0 2px 8px #000;
  pointer-events:none;
  z-index:2;
 }
+
 #hint{
  position:fixed;
- bottom:12px;
+ bottom:10px;
  left:0;
  right:0;
  text-align:center;
@@ -57,17 +101,32 @@ canvas{
  pointer-events:none;
  z-index:2;
 }
+
+@media (orientation:portrait){
+ #startScreen p:after{
+  content:"";
+ }
+}
 </style>
 </head>
 
 <body>
 
 <div id="loading">Loading Little World ❤️</div>
+
+<div id="startScreen">
+ <h1>LITTLE WORLD ❤️</h1>
+ <p>
+  Your world is ready.<br>
+  Rotate your phone horizontally for the best view.
+ </p>
+ <button id="startButton">START GAME</button>
+</div>
+
 <div id="brand">LITTLE WORLD ❤️</div>
 <div id="hint">1 Finger: Move Camera • 2 Fingers: Zoom</div>
 
 <script src="three.min.js"></script>
-
 <script src="Roads.js"></script>
 <script src="Buildings.js"></script>
 <script src="Sky.js"></script>
@@ -80,9 +139,11 @@ canvas{
 "use strict";
 
 const loading=document.getElementById("loading");
+const startScreen=document.getElementById("startScreen");
+const startButton=document.getElementById("startButton");
 
 function showError(message){
- loading.style.display="grid";
+ loading.style.display="flex";
  loading.textContent=message;
  console.error(message);
 }
@@ -99,29 +160,28 @@ const T=window.THREE;
 /* SCENE */
 
 const scene=new T.Scene();
-
-scene.background=new T.Color(0x83b9df);
-scene.fog=new T.Fog(0x83b9df,190,390);
+scene.background=new T.Color(0x91b9d2);
+scene.fog=new T.Fog(0x91b9d2,210,430);
 
 /* CAMERA */
 
 const camera=new T.PerspectiveCamera(
- 65,
+ 62,
  window.innerWidth/window.innerHeight,
  0.1,
- 600
+ 700
 );
 
 const target=new T.Vector3(0,3,0);
 
-let cameraRadius=45;
+let cameraRadius=40;
 let cameraTheta=0;
-let cameraPhi=1.30;
+let cameraPhi=1.17;
 
 function updateCamera(){
 
- cameraPhi=Math.max(0.45,Math.min(1.48,cameraPhi));
- cameraRadius=Math.max(18,Math.min(100,cameraRadius));
+ cameraPhi=Math.max(0.48,Math.min(1.48,cameraPhi));
+ cameraRadius=Math.max(18,Math.min(105,cameraRadius));
 
  camera.position.set(
   target.x+cameraRadius*Math.sin(cameraPhi)*Math.sin(cameraTheta),
@@ -138,18 +198,23 @@ updateCamera();
 /* RENDERER */
 
 const renderer=new T.WebGLRenderer({
- antialias:false,
+ antialias:true,
  alpha:false,
  powerPreference:"high-performance"
 });
 
 renderer.setSize(window.innerWidth,window.innerHeight);
 renderer.setPixelRatio(
- Math.min(window.devicePixelRatio||1,1.15)
+ Math.min(window.devicePixelRatio||1,1.25)
 );
 
 renderer.shadowMap.enabled=true;
-renderer.shadowMap.type=T.PCFShadowMap;
+renderer.shadowMap.type=T.PCFSoftShadowMap;
+
+if(T.ACESFilmicToneMapping!==undefined){
+ renderer.toneMapping=T.ACESFilmicToneMapping;
+ renderer.toneMappingExposure=1.12;
+}
 
 if(renderer.outputColorSpace!==undefined && T.SRGBColorSpace){
  renderer.outputColorSpace=T.SRGBColorSpace;
@@ -162,24 +227,25 @@ document.body.appendChild(renderer.domElement);
 /* LIGHTING */
 
 const hemi=new T.HemisphereLight(
- 0xe3f2ff,
- 0x53604a,
- 1.2
+ 0xd9edff,
+ 0x665b43,
+ 1.35
 );
 scene.add(hemi);
 
-const sun=new T.DirectionalLight(0xffe2bd,1.5);
-
+const sun=new T.DirectionalLight(0xffd6a0,1.8);
 sun.position.set(-75,110,55);
 sun.castShadow=true;
 
-sun.shadow.mapSize.width=512;
-sun.shadow.mapSize.height=512;
+sun.shadow.mapSize.width=1024;
+sun.shadow.mapSize.height=1024;
 
-sun.shadow.camera.left=-125;
-sun.shadow.camera.right=125;
-sun.shadow.camera.top=125;
-sun.shadow.camera.bottom=-125;
+sun.shadow.camera.left=-110;
+sun.shadow.camera.right=110;
+sun.shadow.camera.top=110;
+sun.shadow.camera.bottom=-110;
+sun.shadow.camera.near=1;
+sun.shadow.camera.far=300;
 sun.shadow.bias=-0.0003;
 
 scene.add(sun);
@@ -197,7 +263,6 @@ const baseGround=new T.Mesh(
 baseGround.rotation.x=-Math.PI/2;
 baseGround.position.y=-0.5;
 baseGround.receiveShadow=true;
-
 scene.add(baseGround);
 
 /* LOAD WORLD */
@@ -210,11 +275,11 @@ if(!window.LittleWorld || !window.LittleWorld.World){
 const worldLoaded=window.LittleWorld.World.initialize(scene);
 
 if(!worldLoaded){
- showError("City files mein se koi file load nahi hui. GitHub file names check karo.");
+ showError("World load nahi hui. Console error check karna hoga.");
  return;
 }
 
-/* TOUCH CAMERA CONTROLS */
+/* CAMERA TOUCH CONTROLS */
 
 const canvas=renderer.domElement;
 const activePointers=new Map();
@@ -224,10 +289,8 @@ let lastY=0;
 let lastPinchDistance=0;
 
 function pointerDistance(){
-
  const points=Array.from(activePointers.values());
-
- if(points.length<2) return 0;
+ if(points.length<2)return 0;
 
  const dx=points[0].x-points[1].x;
  const dy=points[0].y-points[1].y;
@@ -239,7 +302,9 @@ canvas.addEventListener("pointerdown",function(event){
 
  event.preventDefault();
 
- canvas.setPointerCapture(event.pointerId);
+ try{
+  canvas.setPointerCapture(event.pointerId);
+ }catch(error){}
 
  activePointers.set(event.pointerId,{
   x:event.clientX,
@@ -254,16 +319,13 @@ canvas.addEventListener("pointerdown",function(event){
  if(activePointers.size===2){
   lastPinchDistance=pointerDistance();
  }
-
 });
 
 canvas.addEventListener("pointermove",function(event){
 
- if(!activePointers.has(event.pointerId)) return;
+ if(!activePointers.has(event.pointerId))return;
 
  event.preventDefault();
-
- const old=activePointers.get(event.pointerId);
 
  activePointers.set(event.pointerId,{
   x:event.clientX,
@@ -285,40 +347,28 @@ canvas.addEventListener("pointermove",function(event){
 
  }else if(activePointers.size===2){
 
-  const newDistance=pointerDistance();
+  const distance=pointerDistance();
 
-  if(lastPinchDistance>0 && newDistance>0){
-
-   const change=newDistance-lastPinchDistance;
-
-   cameraRadius-=change*0.07;
-
+  if(lastPinchDistance>0 && distance>0){
+   cameraRadius-=(distance-lastPinchDistance)*0.07;
    updateCamera();
   }
 
-  lastPinchDistance=newDistance;
+  lastPinchDistance=distance;
  }
-
 });
 
 function endPointer(event){
-
  activePointers.delete(event.pointerId);
 
  if(activePointers.size===1){
-
   const remaining=Array.from(activePointers.values())[0];
-
   lastX=remaining.x;
   lastY=remaining.y;
-
- }else if(activePointers.size===2){
-
-  lastPinchDistance=pointerDistance();
-
  }else{
-
-  lastPinchDistance=0;
+  lastPinchDistance=activePointers.size===2
+   ? pointerDistance()
+   : 0;
  }
 }
 
@@ -326,61 +376,82 @@ canvas.addEventListener("pointerup",endPointer);
 canvas.addEventListener("pointercancel",endPointer);
 canvas.addEventListener("lostpointercapture",endPointer);
 
-/* MOUSE WHEEL ZOOM */
+/* MOUSE ZOOM */
 
 canvas.addEventListener("wheel",function(event){
-
  event.preventDefault();
-
  cameraRadius+=event.deltaY*0.04;
  updateCamera();
-
 },{passive:false});
+
+/* RESIZE */
+
+function resizeGame(){
+ const width=window.innerWidth;
+ const height=window.innerHeight;
+
+ camera.aspect=width/height;
+ camera.updateProjectionMatrix();
+
+ renderer.setSize(width,height);
+ renderer.setPixelRatio(
+  Math.min(window.devicePixelRatio||1,1.25)
+ );
+}
+
+window.addEventListener("resize",resizeGame);
+window.addEventListener("orientationchange",resizeGame);
+
+/* START BUTTON: FULLSCREEN + LANDSCAPE */
+
+startButton.addEventListener("click",async function(){
+
+ try{
+  if(!document.fullscreenElement &&
+     document.documentElement.requestFullscreen){
+   await document.documentElement.requestFullscreen();
+  }
+ }catch(error){
+  console.log("Fullscreen unavailable:",error);
+ }
+
+ try{
+  if(screen.orientation && screen.orientation.lock){
+   await screen.orientation.lock("landscape");
+  }
+ }catch(error){
+  console.log("Landscape lock unavailable:",error);
+ }
+
+ resizeGame();
+
+ startScreen.style.display="none";
+});
 
 /* ANIMATION */
 
 const clock=new T.Clock();
 
 function animate(){
-
  requestAnimationFrame(animate);
 
  const delta=Math.min(clock.getDelta(),0.05);
 
  window.LittleWorld.World.update(delta);
-
  renderer.render(scene,camera);
 }
 
-/* RESIZE */
-
-window.addEventListener("resize",function(){
-
- camera.aspect=window.innerWidth/window.innerHeight;
- camera.updateProjectionMatrix();
-
- renderer.setSize(
-  window.innerWidth,
-  window.innerHeight
- );
-
- renderer.setPixelRatio(
-  Math.min(window.devicePixelRatio||1,1.15)
- );
-});
-
-/* START */
+/* READY */
 
 animate();
 
 loading.style.display="none";
+startScreen.style.display="flex";
 
-console.log("Little World camera controls started ❤️");
+console.log("Little World upgraded screen ready ❤️");
 
 }catch(error){
-
  showError("Game error: "+error.message);
-
 }
 
 })();
