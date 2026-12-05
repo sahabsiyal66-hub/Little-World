@@ -1,8 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   STAGE 1 — REALISTIC SKY V5
-   FULLY VISIBLE GOLDEN SUN
-   BRIGHTER BUILDING LIGHTING
+   STAGE 1 — REALISTIC SKY V6
+   CAMERA-ADJUSTED GOLDEN SUN
+   BRIGHT BUILDING LIGHTING
    DAY / NIGHT • MOON • STARS • CLOUDS
    Three.js r128 compatible
 */
@@ -131,7 +131,7 @@ cloudPositions.forEach(function (p) {
   clouds.push(createCloud(p[0],p[1],p[2],p[3]));
 });
 
-/* SUN — GOLDEN DISC */
+/* SUN */
 
 const sunMaterial = new T.MeshBasicMaterial({
   color: 0xffd15c,
@@ -327,7 +327,7 @@ function updateDayNight() {
 
   /* SUN VISUAL POSITION — CAMERA ADJUSTMENT */
 
-  const visualY = Math.sin(angle) * 5 - 25;
+  const visualY = Math.sin(angle) * 5 - 5;
 
   sunMesh.position.set(
     sunX,
@@ -492,6 +492,7 @@ window.LittleWorld.addSky = function(scene) {
     return false;
   }
 
+  if (sky.parent !== scene) sky.parent.remove(sky);
   if (sky.parent !== scene) scene.add(sky);
   if (skyLight.parent !== scene) scene.add(skyLight);
   if (sunLight.parent !== scene) scene.add(sunLight);
@@ -532,7 +533,7 @@ window.LittleWorld.updateSky = function(delta) {
 updateDayNight();
 
 console.log(
-  "Little World Realistic Sky V5 loaded ❤️"
+  "Little World Realistic Sky V6 loaded ❤️"
 );
 
 })();
