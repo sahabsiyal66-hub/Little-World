@@ -1,9 +1,9 @@
 
 /* LITTLE WORLD ❤️
-   STAGE 1 — CITY OBJECTS V3
-   REALISTIC TREES, PALMS, STREETLIGHTS,
-   BENCHES, PARKED CARS AND TRAFFIC LIGHTS
-   Road-safe tree placements
+   STAGE 1 — CITY OBJECTS V4
+   REAL TREE BARK + LEAF TEXTURES
+   PALMS, STREETLIGHTS, BENCHES,
+   PARKED CARS AND TRAFFIC LIGHTS
    Three.js r128 compatible
 */
 
@@ -22,7 +22,7 @@ window.LittleWorld = window.LittleWorld || {};
 const cityObjects = new T.Group();
 cityObjects.name = "LittleWorld_CityObjects";
 
-/* MATERIALS */
+/* MATERIAL HELPER */
 
 function material(color, roughness) {
   return new T.MeshStandardMaterial({
@@ -32,17 +32,94 @@ function material(color, roughness) {
   });
 }
 
-const trunkMat = material(0x50321f);
-const barkLightMat = material(0x795034);
-const barkDarkMat = material(0x382419);
+/* LOAD TREE TEXTURES */
 
-const palmTrunkMat = material(0x795638);
-const palmBandMat = material(0x49321f);
+const textureLoader = new T.TextureLoader();
 
-const leafMat = material(0x245b2b);
-const lightLeafMat = material(0x43853b);
-const freshLeafMat = material(0x609747);
-const darkLeafMat = material(0x194524);
+let barkTexture = null;
+let leavesTexture = null;
+
+function prepareTexture(texture) {
+  texture.wrapS = T.RepeatWrapping;
+  texture.wrapT = T.RepeatWrapping;
+  texture.encoding = T.sRGBEncoding;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+textureLoader.load(
+  "./tree_bark_texture(1).jpg",
+  function (texture) {
+    barkTexture = prepareTexture(texture);
+    treeBarkMat.map = barkTexture;
+    treeBarkMat.color.set(0xffffff);
+    treeBarkMat.needsUpdate = true;
+
+    palmBarkMat.map = barkTexture;
+    palmBarkMat.color.set(0xffffff);
+    palmBarkMat.needsUpdate = true;
+
+    branchBarkMat.map = barkTexture;
+    branchBarkMat.color.set(0xffffff);
+    branchBarkMat.needsUpdate = true;
+
+    console.log("Tree bark texture loaded");
+  },
+  undefined,
+  function () {
+    console.error("Tree bark texture not found");
+  }
+);
+
+textureLoader.load(
+  "./tree_leaves_texture(1).jpg",
+  function (texture) {
+    leavesTexture = prepareTexture(texture);
+
+    leafMaterials.forEach(function (mat) {
+      mat.map = leavesTexture;
+      mat.needsUpdate = true;
+    });
+
+    console.log("Tree leaves texture loaded");
+  },
+  undefined,
+  function () {
+    console.error("Tree leaves texture not found");
+  }
+);
+
+/* TREE MATERIALS */
+
+const treeBarkMat = new T.MeshStandardMaterial({
+  color: 0xffffff,
+  roughness: 1,
+  metalness: 0
+});
+
+const palmBarkMat = new T.MeshStandardMaterial({
+  color: 0xffffff,
+  roughness: 1,
+  metalness: 0
+});
+
+const branchBarkMat = new T.MeshStandardMaterial({
+  color: 0xffffff,
+  roughness: 1,
+  metalness: 0
+});
+
+const leafMat = material(0x245b2b, 1);
+const lightLeafMat = material(0x43853b, 1);
+const freshLeafMat = material(0x609747, 1);
+const darkLeafMat = material(0x194524, 1);
+
+const leafMaterials = [
+  leafMat,
+  lightLeafMat,
+  freshLeafMat,
+  darkLeafMat
+];
 
 const metalMat = material(0x343b40);
 
@@ -61,7 +138,7 @@ const glassMat = new T.MeshStandardMaterial({
   roughness: 0.3
 });
 
-/* BASIC OBJECT HELPER */
+/* BASIC BOX */
 
 function addBox(parent, w, h, d, mat, x, y, z) {
   const mesh = new T.Mesh(
@@ -84,15 +161,14 @@ function createTree(x, z, scale) {
   const tree = new T.Group();
   tree.name = "City_Tree";
 
-  // Main dark brown trunk
   const trunk = new T.Mesh(
     new T.CylinderGeometry(
       0.23 * s,
       0.36 * s,
       4.5 * s,
-      12
+      16
     ),
-    trunkMat
+    treeBarkMat
   );
 
   trunk.position.y = 2.25 * s;
@@ -100,7 +176,7 @@ function createTree(x, z, scale) {
   trunk.receiveShadow = true;
   tree.add(trunk);
 
-  // Natural bark ridges
+  // Bark ridges
   for (let i = 0; i < 7; i++) {
     const angle = (Math.PI * 2 * i) / 7;
 
@@ -111,7 +187,7 @@ function createTree(x, z, scale) {
         3.8 * s,
         5
       ),
-      i % 2 === 0 ? barkLightMat : barkDarkMat
+      branchBarkMat
     );
 
     bark.position.set(
@@ -131,9 +207,9 @@ function createTree(x, z, scale) {
         0.07 * s,
         0.13 * s,
         1.5 * s,
-        7
+        8
       ),
-      barkLightMat
+      branchBarkMat
     );
 
     const angle = i * Math.PI / 2;
@@ -151,7 +227,7 @@ function createTree(x, z, scale) {
     tree.add(branch);
   }
 
-  // Dense natural green crown
+  // Textured foliage
   const crowns = [
     [0, 5.0, 0, 1.8, leafMat],
     [-0.95, 4.65, 0.15, 1.35, lightLeafMat],
@@ -164,7 +240,7 @@ function createTree(x, z, scale) {
 
   crowns.forEach(function (p) {
     const crown = new T.Mesh(
-      new T.SphereGeometry(p[3] * s, 16, 12),
+      new T.SphereGeometry(p[3] * s, 20, 16),
       p[4]
     );
 
@@ -198,9 +274,9 @@ function createPalm(x, z, scale) {
       0.22 * s,
       0.38 * s,
       8 * s,
-      12
+      16
     ),
-    palmTrunkMat
+    palmBarkMat
   );
 
   trunk.position.y = 4 * s;
@@ -217,7 +293,7 @@ function createPalm(x, z, scale) {
         5,
         12
       ),
-      i % 2 === 0 ? palmBandMat : barkLightMat
+      branchBarkMat
     );
 
     ring.rotation.x = Math.PI / 2;
@@ -226,12 +302,12 @@ function createPalm(x, z, scale) {
     palm.add(ring);
   }
 
-  // Long curved-looking palm fronds
+  // Palm fronds
   for (let i = 0; i < 10; i++) {
     const angle = (Math.PI * 2 * i) / 10;
 
     const leaf = new T.Mesh(
-      new T.ConeGeometry(0.48 * s, 5.5 * s, 7, 2),
+      new T.ConeGeometry(0.48 * s, 5.5 * s, 12, 3),
       i % 3 === 0 ? freshLeafMat :
       i % 2 === 0 ? leafMat : lightLeafMat
     );
@@ -242,7 +318,6 @@ function createPalm(x, z, scale) {
       Math.sin(angle) * 1.65 * s
     );
 
-    // Spread fronds outward and downward
     leaf.rotation.z = -Math.cos(angle) * 1.05;
     leaf.rotation.x = Math.sin(angle) * 1.05;
     leaf.rotation.y = angle + Math.PI / 2;
@@ -251,9 +326,8 @@ function createPalm(x, z, scale) {
     palm.add(leaf);
   }
 
-  // Crown centre
   const crown = new T.Mesh(
-    new T.SphereGeometry(0.55 * s, 12, 10),
+    new T.SphereGeometry(0.55 * s, 16, 12),
     leafMat
   );
 
@@ -281,10 +355,8 @@ function createStreetLight(x, z) {
   post.castShadow = true;
   pole.add(post);
 
-  addBox(
-    pole, 1.4, 0.10, 0.10,
-    metalMat, 0.65, 6.85, 0
-  );
+  addBox(pole, 1.4, 0.10, 0.10,
+    metalMat, 0.65, 6.85, 0);
 
   const head = new T.Mesh(
     new T.BoxGeometry(0.8, 0.18, 0.4),
@@ -306,21 +378,15 @@ function createBench(x, z, rotation) {
   const bench = new T.Group();
   bench.name = "Park_Bench";
 
-  addBox(
-    bench, 2.2, 0.16, 0.65,
-    woodMat, 0, 0.75, 0
-  );
+  addBox(bench, 2.2, 0.16, 0.65,
+    woodMat, 0, 0.75, 0);
 
-  addBox(
-    bench, 2.2, 0.85, 0.13,
-    woodMat, 0, 1.25, -0.28
-  );
+  addBox(bench, 2.2, 0.85, 0.13,
+    woodMat, 0, 1.25, -0.28);
 
   [-0.8, 0.8].forEach(function (side) {
-    addBox(
-      bench, 0.12, 0.8, 0.12,
-      metalMat, side, 0.38, 0
-    );
+    addBox(bench, 0.12, 0.8, 0.12,
+      metalMat, side, 0.38, 0);
   });
 
   bench.position.set(x, -0.5, z);
@@ -338,25 +404,17 @@ function createCar(x, z, color, rotation) {
 
   const bodyMat = material(color, 0.38);
 
-  addBox(
-    car, 4.2, 0.85, 2.0,
-    bodyMat, 0, 0.95, 0
-  );
+  addBox(car, 4.2, 0.85, 2.0,
+    bodyMat, 0, 0.95, 0);
 
-  addBox(
-    car, 2.25, 0.85, 1.65,
-    bodyMat, -0.25, 1.72, 0
-  );
+  addBox(car, 2.25, 0.85, 1.65,
+    bodyMat, -0.25, 1.72, 0);
 
-  addBox(
-    car, 0.08, 0.60, 1.42,
-    glassMat, 0.92, 1.75, 0
-  );
+  addBox(car, 0.08, 0.60, 1.42,
+    glassMat, 0.92, 1.75, 0);
 
-  addBox(
-    car, 0.08, 0.60, 1.42,
-    glassMat, -1.40, 1.75, 0
-  );
+  addBox(car, 0.08, 0.60, 1.42,
+    glassMat, -1.40, 1.75, 0);
 
   [-1.25, 1.25].forEach(function (wheelX) {
     [-1, 1].forEach(function (wheelZ) {
@@ -425,7 +483,7 @@ const inactiveRedMat = material(0x501c1c, 0.4);
 const inactiveYellowMat = material(0x59451a, 0.4);
 const inactiveGreenMat = material(0x17452a, 0.4);
 
-/* 3D TRAFFIC SIGNAL */
+/* TRAFFIC SIGNAL */
 
 function createTrafficLight(x, z, rotation, activeColor) {
   const signal = new T.Group();
@@ -448,15 +506,11 @@ function createTrafficLight(x, z, rotation, activeColor) {
   base.position.y = 0.11;
   signal.add(base);
 
-  addBox(
-    signal, 0.78, 1.85, 0.48,
-    signalHousingMat, 0, 4.15, 0
-  );
+  addBox(signal, 0.78, 1.85, 0.48,
+    signalHousingMat, 0, 4.15, 0);
 
-  addBox(
-    signal, 0.9, 0.10, 0.58,
-    signalPoleMat, 0, 5.12, 0
-  );
+  addBox(signal, 0.9, 0.10, 0.58,
+    signalPoleMat, 0, 5.12, 0);
 
   const lensData = [
     { y: 4.72, active: "red",
@@ -488,10 +542,8 @@ function createTrafficLight(x, z, rotation, activeColor) {
     signal.add(glass);
   });
 
-  addBox(
-    signal, 0.82, 0.10, 0.24,
-    signalHousingMat, 0, 5.00, 0.30
-  );
+  addBox(signal, 0.82, 0.10, 0.24,
+    signalHousingMat, 0, 5.00, 0.30);
 
   signal.position.set(x, -0.5, z);
   signal.rotation.y = rotation || 0;
@@ -506,32 +558,26 @@ const intersectionPositions = [-60, 0, 60];
 
 intersectionPositions.forEach(function (x) {
   intersectionPositions.forEach(function (z) {
-
     createTrafficLight(x - 9.5, z - 9.5, Math.PI / 2, "red");
     createTrafficLight(x + 9.5, z - 9.5, 0, "green");
     createTrafficLight(x + 9.5, z + 9.5, -Math.PI / 2, "red");
     createTrafficLight(x - 9.5, z + 9.5, Math.PI, "green");
-
   });
 });
 
-/* CITY TREES
-   Kept away from main road corridors.
-*/
+/* CITY TREES */
 
 [
   [-42, -28, 1.1],
   [-42, 28, 1.0],
   [42, -28, 1.1],
   [42, 28, 1.0],
-
   [-105, -40, 1.2],
   [105, 40, 1.2],
   [-110, 100, 1.1],
   [110, -100, 1.1],
   [-80, 120, 0.9],
   [80, -120, 0.9],
-
   [-120, 30, 1.0],
   [120, -30, 1.0],
   [-30, 120, 1.0],
@@ -540,17 +586,13 @@ intersectionPositions.forEach(function (x) {
   createTree(p[0], p[1], p[2]);
 });
 
-/* PALM TREES
-   Moved away from road edges and crossings.
-*/
+/* PALM TREES */
 
 [
   [-32, -22], [-32, 22],
   [32, -22], [32, 22],
-
   [-92, -22], [-92, 22],
   [92, -22], [92, 22],
-
   [-22, 92], [22, 92],
   [-22, -92], [22, -92]
 ].forEach(function (p, i) {
@@ -601,7 +643,7 @@ window.LittleWorld.addCityObjects = function (scene) {
   return true;
 };
 
-console.log("Little World CityObjects V3 loaded successfully");
+console.log("Little World CityObjects V4 loaded successfully");
 
 })();
    
