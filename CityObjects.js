@@ -1,9 +1,10 @@
 
 /* LITTLE WORLD ❤️
-   STAGE 1 — CITY OBJECTS V6
-   DARK NATURAL GREEN TREE FOLIAGE
-   EXISTING BARK + LEAF TEXTURES
-   ROAD-SAFE TREE PLACEMENT
+   STAGE 1 — CITY OBJECTS V7
+   REALISTIC NATURAL TREES
+   DARK GREEN LEAVES + NATURAL BROWN BARK
+   ROAD CLEARANCE FIX
+   EXISTING TEXTURE FILES
    Three.js r128 compatible
 */
 
@@ -32,17 +33,18 @@ function material(color, roughness) {
   });
 }
 
-const textureLoader = new T.TextureLoader();
+const loader = new T.TextureLoader();
 
 function prepareTexture(texture) {
   texture.wrapS = T.RepeatWrapping;
   texture.wrapT = T.RepeatWrapping;
   texture.encoding = T.sRGBEncoding;
+  texture.anisotropy = 4;
   texture.needsUpdate = true;
   return texture;
 }
 
-/* TREE BARK MATERIALS */
+/* BARK MATERIALS */
 
 const treeBarkMat = new T.MeshStandardMaterial({
   color: 0xffffff,
@@ -62,12 +64,12 @@ const branchBarkMat = new T.MeshStandardMaterial({
   metalness: 0
 });
 
-/* DARK NATURAL GREEN LEAF MATERIALS */
+/* NATURAL DARK GREEN LEAVES */
 
-const leafMat = material(0x17401e, 1);
-const lightLeafMat = material(0x285c28, 1);
-const freshLeafMat = material(0x39743a, 1);
-const darkLeafMat = material(0x102f19, 1);
+const leafMat = material(0x12351a, 1);
+const lightLeafMat = material(0x1d4822, 1);
+const freshLeafMat = material(0x315d2c, 1);
+const darkLeafMat = material(0x0d2914, 1);
 
 const leafMaterials = [
   leafMat,
@@ -76,9 +78,9 @@ const leafMaterials = [
   darkLeafMat
 ];
 
-/* LOAD EXISTING BARK TEXTURE */
+/* LOAD BARK TEXTURE */
 
-textureLoader.load(
+loader.load(
   "./tree_bark_texture(1).jpg",
   function (texture) {
     const map = prepareTexture(texture);
@@ -90,32 +92,32 @@ textureLoader.load(
       mat.needsUpdate = true;
     });
 
-    console.log("Tree bark texture loaded");
+    console.log("V7 bark texture loaded");
   },
   undefined,
   function () {
-    console.error("Tree bark texture not found");
+    console.error("V7 bark texture missing");
   }
 );
 
-/* LOAD EXISTING LEAF TEXTURE */
+/* LOAD LEAF TEXTURE */
 
-textureLoader.load(
+loader.load(
   "./tree_leaves_texture(1).jpg",
   function (texture) {
     const map = prepareTexture(texture);
-    map.repeat.set(2, 2);
+    map.repeat.set(1, 1);
 
     leafMaterials.forEach(function (mat) {
       mat.map = map;
       mat.needsUpdate = true;
     });
 
-    console.log("Dark natural leaf texture loaded");
+    console.log("V7 dark leaf texture loaded");
   },
   undefined,
   function () {
-    console.error("Tree leaves texture not found");
+    console.error("V7 leaf texture missing");
   }
 );
 
@@ -126,7 +128,7 @@ const metalMat = material(0x343b40);
 const lampMat = new T.MeshStandardMaterial({
   color: 0xffe4a6,
   emissive: 0xffbd55,
-  emissiveIntensity: 0.55
+  emissiveIntensity: 0.45
 });
 
 const woodMat = material(0x76583d);
@@ -138,7 +140,7 @@ const glassMat = new T.MeshStandardMaterial({
   roughness: 0.3
 });
 
-/* BASIC BOX */
+/* BOX HELPER */
 
 function addBox(parent, w, h, d, mat, x, y, z) {
   const mesh = new T.Mesh(
@@ -154,50 +156,68 @@ function addBox(parent, w, h, d, mat, x, y, z) {
   return mesh;
 }
 
-/* ROAD-SAFE TREE POSITION */
+/* ROAD CLEARANCE
+   Roads run along X/Z = -60, 0, 60.
+   Road width = 14 units.
+   Trees are moved outside the road plus safety margin.
+*/
 
 const roadLines = [-60, 0, 60];
+const ROAD_SAFE_DISTANCE = 11;
 
-function safeTreePosition(value) {
+function safeTreeAxis(value) {
   let result = value;
 
-  roadLines.forEach(function (line) {
+  for (let i = 0; i < roadLines.length; i++) {
+    const line = roadLines[i];
     const distance = result - line;
 
-    if (Math.abs(distance) < 13) {
-      result = line + (distance < 0 ? -13 : 13);
+    if (Math.abs(distance) < ROAD_SAFE_DISTANCE) {
+      result = line + (
+        distance < 0
+          ? -ROAD_SAFE_DISTANCE
+          : ROAD_SAFE_DISTANCE
+      );
     }
-  });
+  }
 
   return result;
 }
 
-/* NATURAL CITY TREE */
+function safeTreePosition(x, z) {
+  return {
+    x: safeTreeAxis(x),
+    z: safeTreeAxis(z)
+  };
+}
+
+/* NATURAL TREE */
 
 function createTree(x, z, scale) {
   const s = scale || 1;
   const tree = new T.Group();
-  tree.name = "City_Tree";
+
+  tree.name = "Natural_City_Tree";
 
   /* MAIN TRUNK */
 
   const trunk = new T.Mesh(
     new T.CylinderGeometry(
-      0.20 * s,
-      0.38 * s,
-      4.8 * s,
-      12,
-      5
+      0.18 * s,
+      0.34 * s,
+      4.7 * s,
+      10,
+      6
     ),
     treeBarkMat
   );
 
-  trunk.position.y = 2.4 * s;
+  trunk.position.y = 2.35 * s;
   trunk.castShadow = true;
   trunk.receiveShadow = true;
   tree.add(trunk);
 
-  /* NATURAL ROOTS */
+  /* ROOTS */
 
   for (let i = 0; i < 5; i++) {
     const a = i * Math.PI * 2 / 5;
@@ -205,74 +225,80 @@ function createTree(x, z, scale) {
     const root = new T.Mesh(
       new T.CylinderGeometry(
         0.025 * s,
-        0.13 * s,
-        1.0 * s,
-        7
+        0.12 * s,
+        0.9 * s,
+        6
       ),
       branchBarkMat
     );
 
     root.position.set(
-      Math.cos(a) * 0.32 * s,
+      Math.cos(a) * 0.30 * s,
       0.18 * s,
-      Math.sin(a) * 0.32 * s
+      Math.sin(a) * 0.30 * s
     );
 
     root.rotation.z = Math.cos(a) * 0.55;
     root.rotation.x = -Math.sin(a) * 0.55;
-
     root.castShadow = true;
+
     tree.add(root);
   }
 
-  /* MAIN BRANCHES */
+  /* BRANCHES */
 
-  for (let i = 0; i < 5; i++) {
-    const a = i * Math.PI * 2 / 5;
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI * 2 / 6;
 
     const branch = new T.Mesh(
       new T.CylinderGeometry(
-        0.035 * s,
-        0.12 * s,
-        1.8 * s,
-        7
+        0.025 * s,
+        0.09 * s,
+        1.9 * s,
+        6
       ),
       branchBarkMat
     );
 
     branch.position.set(
-      Math.cos(a) * 0.65 * s,
-      4.0 * s,
-      Math.sin(a) * 0.65 * s
+      Math.cos(a) * 0.72 * s,
+      4.05 * s,
+      Math.sin(a) * 0.72 * s
     );
 
-    branch.rotation.z = -Math.cos(a) * 0.85;
-    branch.rotation.x = Math.sin(a) * 0.85;
-
+    branch.rotation.z = -Math.cos(a) * 0.9;
+    branch.rotation.x = Math.sin(a) * 0.9;
     branch.castShadow = true;
+
     tree.add(branch);
   }
 
-  /* TEXTURED IRREGULAR FOLIAGE */
+  /* IRREGULAR NATURAL TREE CROWN
+     Different sizes and overlapping shapes
+     avoid the perfect ball appearance.
+  */
 
-  const foliage = [
-    [0, 5.4, 0, 1.25, 1.05, 1.15, leafMat],
-    [-1.05, 5.0, 0.15, 1.05, 0.85, 0.95, lightLeafMat],
-    [1.05, 5.15, -0.15, 1.1, 0.9, 1.0, freshLeafMat],
-    [0.1, 6.25, 0.1, 1.05, 0.9, 1.0, darkLeafMat],
-    [-0.65, 5.85, 0.85, 0.95, 0.8, 0.9, freshLeafMat],
-    [0.75, 5.7, -0.85, 1.0, 0.85, 0.9, lightLeafMat],
-    [-1.35, 5.85, -0.55, 0.75, 0.75, 0.8, leafMat],
-    [1.4, 5.9, 0.55, 0.8, 0.75, 0.8, darkLeafMat],
-    [0.1, 4.85, 1.0, 0.85, 0.75, 0.8, lightLeafMat],
-    [-0.2, 6.55, -0.65, 0.8, 0.7, 0.8, freshLeafMat],
-    [0.5, 4.95, -1.15, 0.75, 0.7, 0.8, leafMat],
-    [-0.9, 6.25, 0.45, 0.8, 0.7, 0.8, darkLeafMat]
+  const crownParts = [
+    [0, 5.25, 0, 1.05, 0.95, 1.0, leafMat],
+    [-0.9, 5.05, 0.15, 0.85, 0.78, 0.90, lightLeafMat],
+    [0.9, 5.2, -0.2, 0.92, 0.82, 0.88, freshLeafMat],
+    [0.15, 6.05, 0.15, 0.90, 0.82, 0.90, darkLeafMat],
+    [-0.65, 5.85, 0.75, 0.82, 0.75, 0.78, freshLeafMat],
+    [0.75, 5.65, -0.75, 0.85, 0.78, 0.82, lightLeafMat],
+    [-1.15, 5.65, -0.45, 0.68, 0.70, 0.72, leafMat],
+    [1.2, 5.75, 0.55, 0.72, 0.68, 0.74, darkLeafMat],
+    [0.05, 4.9, 1.0, 0.72, 0.68, 0.76, lightLeafMat],
+    [-0.2, 6.45, -0.55, 0.72, 0.65, 0.72, freshLeafMat],
+    [0.55, 4.95, -1.05, 0.68, 0.65, 0.72, leafMat],
+    [-0.85, 6.15, 0.35, 0.70, 0.68, 0.72, darkLeafMat],
+    [0.85, 6.2, 0.65, 0.62, 0.60, 0.68, freshLeafMat],
+    [-1.35, 5.1, 0.45, 0.55, 0.60, 0.60, lightLeafMat],
+    [0.25, 5.55, -1.25, 0.60, 0.58, 0.62, leafMat]
   ];
 
-  foliage.forEach(function (p) {
+  crownParts.forEach(function (p, i) {
     const crown = new T.Mesh(
-      new T.IcosahedronGeometry(1, 2),
+      new T.IcosahedronGeometry(1, 1),
       p[6]
     );
 
@@ -289,21 +315,20 @@ function createTree(x, z, scale) {
     );
 
     crown.rotation.set(
-      Math.random() * 0.3,
-      Math.random() * 2,
-      Math.random() * 0.3
+      (i % 3) * 0.12,
+      i * 0.71,
+      (i % 4) * 0.10
     );
 
     crown.castShadow = true;
     crown.receiveShadow = true;
+
     tree.add(crown);
   });
 
-  tree.position.set(
-    safeTreePosition(x),
-    -0.5,
-    safeTreePosition(z)
-  );
+  const pos = safeTreePosition(x, z);
+
+  tree.position.set(pos.x, -0.5, pos.z);
 
   cityObjects.add(tree);
   return tree;
@@ -314,14 +339,15 @@ function createTree(x, z, scale) {
 function createPalm(x, z, scale) {
   const s = scale || 1;
   const palm = new T.Group();
-  palm.name = "Palm_Tree";
+
+  palm.name = "Natural_Palm_Tree";
 
   const trunk = new T.Mesh(
     new T.CylinderGeometry(
-      0.22 * s,
-      0.38 * s,
+      0.20 * s,
+      0.34 * s,
       8 * s,
-      14,
+      12,
       8
     ),
     palmBarkMat
@@ -332,21 +358,22 @@ function createPalm(x, z, scale) {
   trunk.receiveShadow = true;
   palm.add(trunk);
 
-  /* PALM TRUNK RINGS */
+  /* TRUNK RINGS */
 
-  for (let i = 0; i < 17; i++) {
+  for (let i = 0; i < 16; i++) {
     const ring = new T.Mesh(
       new T.TorusGeometry(
-        (0.24 - i * 0.004) * s,
-        0.025 * s,
+        (0.23 - i * 0.003) * s,
+        0.018 * s,
         5,
-        12
+        10
       ),
       branchBarkMat
     );
 
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = (0.5 + i * 0.43) * s;
+    ring.position.y = (0.55 + i * 0.45) * s;
+
     palm.add(ring);
   }
 
@@ -355,16 +382,18 @@ function createPalm(x, z, scale) {
   for (let i = 0; i < 12; i++) {
     const angle = Math.PI * 2 * i / 12;
 
+    const length = (5.0 + (i % 3) * 0.35) * s;
+
     const leaf = new T.Mesh(
-      new T.ConeGeometry(0.42 * s, 5.8 * s, 10, 3),
+      new T.ConeGeometry(0.32 * s, length, 8, 2),
       i % 3 === 0 ? freshLeafMat :
       i % 2 === 0 ? leafMat : lightLeafMat
     );
 
     leaf.position.set(
-      Math.cos(angle) * 1.65 * s,
+      Math.cos(angle) * 1.55 * s,
       7.7 * s,
-      Math.sin(angle) * 1.65 * s
+      Math.sin(angle) * 1.55 * s
     );
 
     leaf.rotation.z = -Math.cos(angle) * 1.05;
@@ -376,18 +405,15 @@ function createPalm(x, z, scale) {
   }
 
   const crown = new T.Mesh(
-    new T.SphereGeometry(0.42 * s, 12, 10),
-    freshLeafMat
+    new T.SphereGeometry(0.32 * s, 10, 8),
+    darkLeafMat
   );
 
   crown.position.y = 8 * s;
   palm.add(crown);
 
-  palm.position.set(
-    safeTreePosition(x),
-    -0.5,
-    safeTreePosition(z)
-  );
+  const pos = safeTreePosition(x, z);
+  palm.position.set(pos.x, -0.5, pos.z);
 
   cityObjects.add(palm);
   return palm;
@@ -707,7 +733,7 @@ window.LittleWorld.addCityObjects = function (scene) {
   return true;
 };
 
-console.log("Little World CityObjects V6 loaded successfully");
+console.log("Little World CityObjects V7 loaded successfully");
 
 })();
-   
+                  
