@@ -24,7 +24,7 @@ ground.name = "LittleWorld_MainPark_V3_2";
 /* PARK LOCATION — RIGHT SIDE OF CITY */
 
 const PX = 35;
-const PZ = -115;
+const PZ = -25;
 const Y = -0.43;
 
 /* MATERIALS */
