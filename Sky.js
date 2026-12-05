@@ -1,7 +1,7 @@
 
 /* LITTLE WORLD ❤️
-   STAGE 1 — REALISTIC SKY V4
-   VISIBLE GOLDEN SUN
+   STAGE 1 — REALISTIC SKY V5
+   FULLY VISIBLE GOLDEN SUN
    BRIGHTER BUILDING LIGHTING
    DAY / NIGHT • MOON • STARS • CLOUDS
    Three.js r128 compatible
@@ -131,7 +131,7 @@ cloudPositions.forEach(function (p) {
   clouds.push(createCloud(p[0],p[1],p[2],p[3]));
 });
 
-/* SUN — VISIBLE GOLDEN DISC */
+/* SUN — GOLDEN DISC */
 
 const sunMaterial = new T.MeshBasicMaterial({
   color: 0xffd15c,
@@ -274,7 +274,7 @@ stars.name = "NightStars";
 stars.renderOrder = 998;
 sky.add(stars);
 
-/* BRIGHTER WORLD LIGHTING */
+/* WORLD LIGHTING */
 
 const skyLight = new T.HemisphereLight(
   0xd8edff,
@@ -325,12 +325,9 @@ function updateDayNight() {
   const sunY = Math.sin(angle) * 180;
   const sunZ = -220;
 
-  /* SUN VISUAL POSITION
-     Lower position keeps it inside
-     the initial camera viewing area.
-  */
+  /* SUN VISUAL POSITION — CAMERA ADJUSTMENT */
 
-  const visualY = Math.sin(angle) * 10;
+  const visualY = Math.sin(angle) * 5 - 25;
 
   sunMesh.position.set(
     sunX,
@@ -439,7 +436,7 @@ function updateDayNight() {
     mixColor(0x344052, 0xd4e1eb, daylight)
   );
 
-  /* BRIGHT DAYLIGHT */
+  /* DAYLIGHT */
 
   skyLight.intensity =
     0.55 + daylight * 0.85;
@@ -473,7 +470,7 @@ function updateDayNight() {
   sunLight.visible = sunY > -10;
   moonLight.visible = sunY < 10;
 
-  /* FOG COLOR IF ENABLED */
+  /* FOG COLOR */
 
   if (sky.parent && sky.parent.fog) {
     sky.parent.fog.color.copy(skyColor);
@@ -535,7 +532,7 @@ window.LittleWorld.updateSky = function(delta) {
 updateDayNight();
 
 console.log(
-  "Little World Realistic Sky V4 loaded ❤️"
+  "Little World Realistic Sky V5 loaded ❤️"
 );
 
 })();
