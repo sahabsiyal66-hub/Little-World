@@ -1,9 +1,9 @@
 
 /* LITTLE WORLD ❤️
-   GROUND.JS — CITYWIDE REALISTIC GRASS V5
+   GROUND.JS — CITYWIDE NATURAL GREEN GRASS V6
    Three.js r128 compatible
-   Original grass, park and road appearance preserved
-   Park trees moved away from roads
+   Brighter natural green grass
+   Park layout and object positions preserved
 */
 
 (function () {
@@ -18,7 +18,7 @@ if (!T) {
 window.LittleWorld = window.LittleWorld || {};
 
 const ground = new T.Group();
-ground.name = "LittleWorld_Citywide_Grass_V5";
+ground.name = "LittleWorld_Citywide_Grass_V6";
 
 const PX = 35;
 const PZ = -25;
@@ -28,16 +28,18 @@ const Y = -0.43;
 
 function loadGrassTexture(repeatX, repeatY) {
   const texture = new T.TextureLoader().load(
-    "./realistic_grass_2k.jpg?v=2",
+    "./realistic_grass_2k.jpg?v=3",
     function (t) {
       t.wrapS = T.RepeatWrapping;
       t.wrapT = T.RepeatWrapping;
       t.repeat.set(repeatX, repeatY);
+
       if (T.sRGBEncoding !== undefined) {
         t.encoding = T.sRGBEncoding;
       }
+
       t.needsUpdate = true;
-      console.log("Grass texture loaded ❤️");
+      console.log("Natural green grass texture loaded ❤️");
     },
     undefined,
     function () {
@@ -48,6 +50,7 @@ function loadGrassTexture(repeatX, repeatY) {
   texture.wrapS = T.RepeatWrapping;
   texture.wrapT = T.RepeatWrapping;
   texture.repeat.set(repeatX, repeatY);
+
   return texture;
 }
 
@@ -57,7 +60,9 @@ const cityTexture = loadGrassTexture(130, 130);
 
 const cityGrass = new T.MeshStandardMaterial({
   map: cityTexture,
-  color: 0xffffff,
+  color: 0xe4f0df,
+  emissive: 0x24451b,
+  emissiveIntensity: 0.55,
   roughness: 1,
   metalness: 0
 });
@@ -68,22 +73,32 @@ const grassTexture = loadGrassTexture(18, 16);
 
 const grass = new T.MeshStandardMaterial({
   map: grassTexture,
-  color: 0xffffff,
+  color: 0xe8f2df,
+  emissive: 0x284c20,
+  emissiveIntensity: 0.52,
   roughness: 1,
   metalness: 0
 });
 
 const freshGrass = new T.MeshStandardMaterial({
   map: grassTexture,
-  color: 0xe5f0dc,
-  roughness: 1
+  color: 0xeaf5df,
+  emissive: 0x315525,
+  emissiveIntensity: 0.48,
+  roughness: 1,
+  metalness: 0
 });
 
 const darkGrass = new T.MeshStandardMaterial({
   map: grassTexture,
-  color: 0x78906a,
-  roughness: 1
+  color: 0x91ad7d,
+  emissive: 0x1d3817,
+  emissiveIntensity: 0.42,
+  roughness: 1,
+  metalness: 0
 });
+
+/* OTHER MATERIALS */
 
 const soil = new T.MeshStandardMaterial({
   color: 0x795638,
@@ -171,10 +186,7 @@ function patch(w,d,mat,x,z,y) {
   return m;
 }
 
-/* FULL CITY GRASS BASE
-   Original height and material preserved.
-   Roads.js is not changed.
-*/
+/* FULL CITY GRASS BASE */
 
 patch(440,440,cityGrass,0,0,-0.47);
 
@@ -290,10 +302,7 @@ function tree(x,z,s,type) {
   }
 }
 
-/* PARK TREES
-   Kept inside the western grass border.
-   Moved away from road lines at X=60 and Z=0.
-*/
+/* PARK TREES */
 
 tree(PX-25,PZ-23,1.15,"round");
 tree(PX-25,PZ-5,0.95,"round");
@@ -392,7 +401,7 @@ window.LittleWorld.addGround = function(scene) {
   return true;
 };
 
-console.log("Little World: Citywide Grass V5 loaded ❤️");
+console.log("Little World: Citywide Natural Green Grass V6 loaded ❤️");
 
 })();
      
