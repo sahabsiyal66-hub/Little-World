@@ -1,7 +1,7 @@
 
 /* LITTLE WORLD ❤️
-   STAGE 1 — CITY OBJECTS V8
-   HOSPITAL ENTRANCE CLEARANCE FIX
+   STAGE 1 — CITY OBJECTS V9
+   GRAND CITY MALL TREE CLEARANCE FIX
    NATURAL TREES + DARK GREEN LEAVES
    EXISTING TEXTURES PRESERVED
    Three.js r128 compatible
@@ -91,11 +91,11 @@ loader.load(
       mat.needsUpdate = true;
     });
 
-    console.log("V8 bark texture loaded");
+    console.log("V9 bark texture loaded");
   },
   undefined,
   function () {
-    console.error("V8 bark texture missing");
+    console.error("V9 bark texture missing");
   }
 );
 
@@ -112,11 +112,11 @@ loader.load(
       mat.needsUpdate = true;
     });
 
-    console.log("V8 leaf texture loaded");
+    console.log("V9 leaf texture loaded");
   },
   undefined,
   function () {
-    console.error("V8 leaf texture missing");
+    console.error("V9 leaf texture missing");
   }
 );
 
@@ -194,8 +194,6 @@ function createTree(x, z, scale) {
 
   tree.name = "Natural_City_Tree";
 
-  /* MAIN TRUNK */
-
   const trunk = new T.Mesh(
     new T.CylinderGeometry(
       0.18 * s,
@@ -268,7 +266,7 @@ function createTree(x, z, scale) {
     tree.add(branch);
   }
 
-  /* IRREGULAR TREE CROWN */
+  /* TREE CROWN */
 
   const crownParts = [
     [0, 5.25, 0, 1.05, 0.95, 1.0, leafMat],
@@ -319,7 +317,6 @@ function createTree(x, z, scale) {
   });
 
   const pos = safeTreePosition(x, z);
-
   tree.position.set(pos.x, -0.5, pos.z);
 
   cityObjects.add(tree);
@@ -373,7 +370,6 @@ function createPalm(x, z, scale) {
 
   for (let i = 0; i < 12; i++) {
     const angle = Math.PI * 2 * i / 12;
-
     const length = (5.0 + (i % 3) * 0.35) * s;
 
     const leaf = new T.Mesh(
@@ -648,13 +644,12 @@ intersectionPositions.forEach(function (x) {
 });
 
 /* CITY TREES
-   Hospital front tree moved from [42,28]
-   to [75,35] to clear the entrance.
+   Grand City Mall front tree moved away.
 */
 
 [
   [-42, -28, 1.1],
-  [-42, 28, 1.0],
+  [-42, 45, 1.0],
   [42, -28, 1.1],
   [75, 35, 1.0],
   [-105, -40, 1.2],
@@ -672,11 +667,11 @@ intersectionPositions.forEach(function (x) {
 });
 
 /* PALM TREES
-   Nearby palm moved away from hospital entrance.
+   Palm moved away from mall wall.
 */
 
 [
-  [-32, -22], [-32, 22],
+  [-32, -22], [-20, 45],
   [32, -22], [75, 48],
   [-92, -22], [-92, 22],
   [92, -22], [92, 22],
@@ -730,7 +725,7 @@ window.LittleWorld.addCityObjects = function (scene) {
   return true;
 };
 
-console.log("Little World CityObjects V8 loaded successfully ❤️");
+console.log("Little World CityObjects V9 loaded successfully ❤️");
 
 })();
-       
+   
