@@ -1,9 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   REALISTIC CITY ROADS — V2
+   REALISTIC CITY ROADS — V3
    Three.js r128 compatible
-   Asphalt, lane markings, zebra crossings,
-   sidewalks, curbs and pavement details.
+   Poly Haven Asphalt 04 — 2K texture
 */
 
 (function () {
@@ -52,9 +51,9 @@ const jointMat = new T.MeshBasicMaterial({
   color: 0x77786f
 });
 
-/* PROCEDURAL ASPHALT TEXTURE */
+/* FALLBACK ASPHALT TEXTURE */
 
-function createAsphaltTexture() {
+function createFallbackAsphalt() {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
   canvas.height = 256;
@@ -64,7 +63,6 @@ function createAsphaltTexture() {
   ctx.fillStyle = "#30343a";
   ctx.fillRect(0, 0, 256, 256);
 
-  // Fine natural asphalt grains
   for (let i = 0; i < 6500; i++) {
     const shade = Math.floor(35 + Math.random() * 35);
     const size = 0.5 + Math.random() * 1.4;
@@ -80,29 +78,19 @@ function createAsphaltTexture() {
     );
   }
 
-  // Small road surface variations
-  for (let i = 0; i < 100; i++) {
-    ctx.fillStyle = "rgba(160,160,160,0.045)";
-    ctx.fillRect(
-      Math.random() * 256,
-      Math.random() * 256,
-      2 + Math.random() * 8,
-      1 + Math.random() * 3
-    );
-  }
-
   const texture = new T.CanvasTexture(canvas);
-
   texture.wrapS = T.RepeatWrapping;
   texture.wrapT = T.RepeatWrapping;
   texture.repeat.set(12, 2);
 
-  texture.anisotropy = 4;
-
   return texture;
 }
 
-const asphaltTexture = createAsphaltTexture();
+/* POLY HAVEN REAL ASPHALT */
+
+const asphaltTexture = createFallbackAsphalt();
+
+asphaltTexture.anisotropy = 4;
 
 const asphaltMat = new T.MeshStandardMaterial({
   map: asphaltTexture,
@@ -110,6 +98,37 @@ const asphaltMat = new T.MeshStandardMaterial({
   roughness: 0.96,
   metalness: 0
 });
+
+const asphaltLoader = new T.TextureLoader();
+
+asphaltLoader.load(
+  "./asphalt_04_diff_2k.jpg?v=1",
+
+  function (texture) {
+    texture.wrapS = T.RepeatWrapping;
+    texture.wrapT = T.RepeatWrapping;
+    texture.repeat.set(12, 2);
+    texture.anisotropy = 4;
+
+    if (T.sRGBEncoding !== undefined) {
+      texture.encoding = T.sRGBEncoding;
+    }
+
+    asphaltMat.map = texture;
+    asphaltMat.needsUpdate = true;
+
+    console.log("Poly Haven Asphalt 04 loaded!");
+  },
+
+  undefined,
+
+  function (error) {
+    console.error(
+      "Poly Haven asphalt texture failed to load. Using fallback.",
+      error
+    );
+  }
+);
 
 /* HELPERS */
 
@@ -371,7 +390,7 @@ window.LittleWorld.addRoads = function (scene) {
   return true;
 };
 
-console.log("Little World Realistic Roads V2 loaded successfully");
+console.log("Little World Realistic Roads V3 loaded successfully");
 
 })();
- 
+   
