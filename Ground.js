@@ -1,8 +1,9 @@
 
 /* LITTLE WORLD ❤️
-   GROUND.JS — CITYWIDE REALISTIC GRASS V4
+   GROUND.JS — CITYWIDE REALISTIC GRASS V5
    Three.js r128 compatible
-   Full city grass + detailed park
+   Original grass, park and road appearance preserved
+   Park trees moved away from roads
 */
 
 (function () {
@@ -17,7 +18,7 @@ if (!T) {
 window.LittleWorld = window.LittleWorld || {};
 
 const ground = new T.Group();
-ground.name = "LittleWorld_Citywide_Grass_V4";
+ground.name = "LittleWorld_Citywide_Grass_V5";
 
 const PX = 35;
 const PZ = -25;
@@ -171,8 +172,8 @@ function patch(w,d,mat,x,z,y) {
 }
 
 /* FULL CITY GRASS BASE
-   Roads are higher than this ground.
-   Buildings remain visible above it.
+   Original height and material preserved.
+   Roads.js is not changed.
 */
 
 patch(440,440,cityGrass,0,0,-0.47);
@@ -289,20 +290,17 @@ function tree(x,z,s,type) {
   }
 }
 
-/* PARK TREE BORDER */
+/* PARK TREES
+   Kept inside the western grass border.
+   Moved away from road lines at X=60 and Z=0.
+*/
 
-tree(PX-24,PZ-20,1.15,"round");
-tree(PX-24,PZ,0.95,"round");
-tree(PX-24,PZ+20,1.15,"round");
+tree(PX-25,PZ-23,1.15,"round");
+tree(PX-25,PZ-5,0.95,"round");
+tree(PX-25,PZ+10,1.15,"round");
 
-tree(PX+24,PZ-20,1.15,"round");
-tree(PX+24,PZ,0.95,"round");
-tree(PX+24,PZ+20,1.15,"round");
-
-tree(PX-15,PZ-22,0.85,"cone");
-tree(PX+15,PZ-22,0.85,"cone");
-tree(PX-15,PZ+22,0.85,"cone");
-tree(PX+15,PZ+22,0.85,"cone");
+tree(PX-19,PZ-23,0.85,"cone");
+tree(PX-19,PZ+10,0.85,"cone");
 
 /* BENCHES */
 
@@ -394,7 +392,7 @@ window.LittleWorld.addGround = function(scene) {
   return true;
 };
 
-console.log("Little World: Citywide Grass V4 loaded ❤️");
+console.log("Little World: Citywide Grass V5 loaded ❤️");
 
 })();
-         
+     
