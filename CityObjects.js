@@ -1,7 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   STAGE 1 — CITY OBJECTS V5
-   NATURAL TREE SHAPES + LIGHTER BARK
+   STAGE 1 — CITY OBJECTS V6
+   DARK NATURAL GREEN TREE FOLIAGE
+   EXISTING BARK + LEAF TEXTURES
    ROAD-SAFE TREE PLACEMENT
    Three.js r128 compatible
 */
@@ -10,6 +11,7 @@
 "use strict";
 
 const T = window.THREE;
+
 if (!T) {
   console.error("CityObjects.js: Three.js not loaded");
   return;
@@ -19,6 +21,8 @@ window.LittleWorld = window.LittleWorld || {};
 
 const cityObjects = new T.Group();
 cityObjects.name = "LittleWorld_CityObjects";
+
+/* MATERIAL HELPER */
 
 function material(color, roughness) {
   return new T.MeshStandardMaterial({
@@ -38,7 +42,7 @@ function prepareTexture(texture) {
   return texture;
 }
 
-/* TREE MATERIALS */
+/* TREE BARK MATERIALS */
 
 const treeBarkMat = new T.MeshStandardMaterial({
   color: 0xffffff,
@@ -58,10 +62,12 @@ const branchBarkMat = new T.MeshStandardMaterial({
   metalness: 0
 });
 
-const leafMat = material(0x285b2c, 1);
-const lightLeafMat = material(0x477c39, 1);
-const freshLeafMat = material(0x609047, 1);
-const darkLeafMat = material(0x1d4324, 1);
+/* DARK NATURAL GREEN LEAF MATERIALS */
+
+const leafMat = material(0x17401e, 1);
+const lightLeafMat = material(0x285c28, 1);
+const freshLeafMat = material(0x39743a, 1);
+const darkLeafMat = material(0x102f19, 1);
 
 const leafMaterials = [
   leafMat,
@@ -70,7 +76,7 @@ const leafMaterials = [
   darkLeafMat
 ];
 
-/* LOAD TEXTURES AFTER MATERIALS EXIST */
+/* LOAD EXISTING BARK TEXTURE */
 
 textureLoader.load(
   "./tree_bark_texture(1).jpg",
@@ -92,6 +98,8 @@ textureLoader.load(
   }
 );
 
+/* LOAD EXISTING LEAF TEXTURE */
+
 textureLoader.load(
   "./tree_leaves_texture(1).jpg",
   function (texture) {
@@ -103,7 +111,7 @@ textureLoader.load(
       mat.needsUpdate = true;
     });
 
-    console.log("Tree leaves texture loaded");
+    console.log("Dark natural leaf texture loaded");
   },
   undefined,
   function () {
@@ -137,14 +145,16 @@ function addBox(parent, w, h, d, mat, x, y, z) {
     new T.BoxGeometry(w, h, d),
     mat
   );
+
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   parent.add(mesh);
+
   return mesh;
 }
 
-/* KEEP TREES AWAY FROM MAIN ROAD CENTRE LINES */
+/* ROAD-SAFE TREE POSITION */
 
 const roadLines = [-60, 0, 60];
 
@@ -162,14 +172,15 @@ function safeTreePosition(value) {
   return result;
 }
 
-/* NATURAL BROADLEAF TREE */
+/* NATURAL CITY TREE */
 
 function createTree(x, z, scale) {
   const s = scale || 1;
   const tree = new T.Group();
   tree.name = "City_Tree";
 
-  /* Main trunk */
+  /* MAIN TRUNK */
+
   const trunk = new T.Mesh(
     new T.CylinderGeometry(
       0.20 * s,
@@ -186,7 +197,8 @@ function createTree(x, z, scale) {
   trunk.receiveShadow = true;
   tree.add(trunk);
 
-  /* Natural roots */
+  /* NATURAL ROOTS */
+
   for (let i = 0; i < 5; i++) {
     const a = i * Math.PI * 2 / 5;
 
@@ -208,11 +220,13 @@ function createTree(x, z, scale) {
 
     root.rotation.z = Math.cos(a) * 0.55;
     root.rotation.x = -Math.sin(a) * 0.55;
+
     root.castShadow = true;
     tree.add(root);
   }
 
-  /* Main branches */
+  /* MAIN BRANCHES */
+
   for (let i = 0; i < 5; i++) {
     const a = i * Math.PI * 2 / 5;
 
@@ -234,11 +248,13 @@ function createTree(x, z, scale) {
 
     branch.rotation.z = -Math.cos(a) * 0.85;
     branch.rotation.x = Math.sin(a) * 0.85;
+
     branch.castShadow = true;
     tree.add(branch);
   }
 
-  /* Irregular foliage instead of round ball-shaped crowns */
+  /* TEXTURED IRREGULAR FOLIAGE */
+
   const foliage = [
     [0, 5.4, 0, 1.25, 1.05, 1.15, leafMat],
     [-1.05, 5.0, 0.15, 1.05, 0.85, 0.95, lightLeafMat],
@@ -316,7 +332,8 @@ function createPalm(x, z, scale) {
   trunk.receiveShadow = true;
   palm.add(trunk);
 
-  /* Trunk rings */
+  /* PALM TRUNK RINGS */
+
   for (let i = 0; i < 17; i++) {
     const ring = new T.Mesh(
       new T.TorusGeometry(
@@ -333,7 +350,8 @@ function createPalm(x, z, scale) {
     palm.add(ring);
   }
 
-  /* Palm fronds */
+  /* PALM FRONDS */
+
   for (let i = 0; i < 12; i++) {
     const angle = Math.PI * 2 * i / 12;
 
@@ -352,6 +370,7 @@ function createPalm(x, z, scale) {
     leaf.rotation.z = -Math.cos(angle) * 1.05;
     leaf.rotation.x = Math.sin(angle) * 1.05;
     leaf.rotation.y = angle + Math.PI / 2;
+
     leaf.castShadow = true;
     palm.add(leaf);
   }
@@ -402,6 +421,7 @@ function createStreetLight(x, z) {
 
   pole.position.set(x, -0.5, z);
   cityObjects.add(pole);
+
   return pole;
 }
 
@@ -424,6 +444,7 @@ function createBench(x, z, rotation) {
 
   bench.position.set(x, -0.5, z);
   bench.rotation.y = rotation || 0;
+
   cityObjects.add(bench);
   return bench;
 }
@@ -480,6 +501,7 @@ function createCar(x, z, color, rotation) {
 
   car.position.set(x, -0.5, z);
   car.rotation.y = rotation || 0;
+
   cityObjects.add(car);
   return car;
 }
@@ -544,12 +566,24 @@ function createTrafficLight(x, z, rotation, activeColor) {
     signalPoleMat, 0, 5.12, 0);
 
   const lensData = [
-    { y: 4.72, active: "red",
-      activeMat: redSignalMat, inactiveMat: inactiveRedMat },
-    { y: 4.15, active: "yellow",
-      activeMat: yellowSignalMat, inactiveMat: inactiveYellowMat },
-    { y: 3.58, active: "green",
-      activeMat: greenSignalMat, inactiveMat: inactiveGreenMat }
+    {
+      y: 4.72,
+      active: "red",
+      activeMat: redSignalMat,
+      inactiveMat: inactiveRedMat
+    },
+    {
+      y: 4.15,
+      active: "yellow",
+      activeMat: yellowSignalMat,
+      inactiveMat: inactiveYellowMat
+    },
+    {
+      y: 3.58,
+      active: "green",
+      activeMat: greenSignalMat,
+      inactiveMat: inactiveGreenMat
+    }
   ];
 
   lensData.forEach(function (lens) {
@@ -577,6 +611,7 @@ function createTrafficLight(x, z, rotation, activeColor) {
 
   signal.position.set(x, -0.5, z);
   signal.rotation.y = rotation || 0;
+
   cityObjects.add(signal);
   return signal;
 }
@@ -672,7 +707,7 @@ window.LittleWorld.addCityObjects = function (scene) {
   return true;
 };
 
-console.log("Little World CityObjects V5 loaded successfully");
+console.log("Little World CityObjects V6 loaded successfully");
 
 })();
    
