@@ -1,8 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   REALISTIC CITY ROADS — V3
+   REALISTIC CITY ROADS — V4 DARK ASPHALT
    Three.js r128 compatible
-   Poly Haven Asphalt 04 — 2K texture
+   Poly Haven Asphalt 04 — 2K
 */
 
 (function () {
@@ -24,16 +24,11 @@ roads.name = "LittleWorld_RealisticRoads";
 
 const curbMat = new T.MeshStandardMaterial({
   color: 0xaaa99f,
-  roughness: 0.95
+  roughness: 1
 });
 
 const sidewalkMat = new T.MeshStandardMaterial({
   color: 0xaaa99d,
-  roughness: 1
-});
-
-const sidewalkAltMat = new T.MeshStandardMaterial({
-  color: 0x999990,
   roughness: 1
 });
 
@@ -51,7 +46,7 @@ const jointMat = new T.MeshBasicMaterial({
   color: 0x77786f
 });
 
-/* FALLBACK ASPHALT TEXTURE */
+/* FALLBACK ASPHALT */
 
 function createFallbackAsphalt() {
   const canvas = document.createElement("canvas");
@@ -60,15 +55,15 @@ function createFallbackAsphalt() {
 
   const ctx = canvas.getContext("2d");
 
-  ctx.fillStyle = "#30343a";
+  ctx.fillStyle = "#25282c";
   ctx.fillRect(0, 0, 256, 256);
 
   for (let i = 0; i < 6500; i++) {
-    const shade = Math.floor(35 + Math.random() * 35);
+    const shade = Math.floor(30 + Math.random() * 30);
     const size = 0.5 + Math.random() * 1.4;
 
     ctx.fillStyle = "rgb(" + shade + "," +
-      shade + "," + (shade + 3) + ")";
+      shade + "," + (shade + 2) + ")";
 
     ctx.fillRect(
       Math.random() * 256,
@@ -79,6 +74,7 @@ function createFallbackAsphalt() {
   }
 
   const texture = new T.CanvasTexture(canvas);
+
   texture.wrapS = T.RepeatWrapping;
   texture.wrapT = T.RepeatWrapping;
   texture.repeat.set(12, 2);
@@ -86,7 +82,7 @@ function createFallbackAsphalt() {
   return texture;
 }
 
-/* POLY HAVEN REAL ASPHALT */
+/* DARK POLY HAVEN ASPHALT */
 
 const asphaltTexture = createFallbackAsphalt();
 
@@ -94,15 +90,15 @@ asphaltTexture.anisotropy = 4;
 
 const asphaltMat = new T.MeshStandardMaterial({
   map: asphaltTexture,
-  color: 0xffffff,
-  roughness: 0.96,
+  color: 0x777777,
+  roughness: 1,
   metalness: 0
 });
 
 const asphaltLoader = new T.TextureLoader();
 
 asphaltLoader.load(
-  "./asphalt_04_diff_2k.jpg?v=1",
+  "./asphalt_04_diff_2k.jpg?v=2",
 
   function (texture) {
     texture.wrapS = T.RepeatWrapping;
@@ -115,16 +111,21 @@ asphaltLoader.load(
     }
 
     asphaltMat.map = texture;
+
+    /* Dark charcoal road appearance */
+    asphaltMat.color.setHex(0x777777);
+    asphaltMat.roughness = 1;
+    asphaltMat.metalness = 0;
     asphaltMat.needsUpdate = true;
 
-    console.log("Poly Haven Asphalt 04 loaded!");
+    console.log("Poly Haven Dark Asphalt loaded!");
   },
 
   undefined,
 
   function (error) {
     console.error(
-      "Poly Haven asphalt texture failed to load. Using fallback.",
+      "Asphalt texture failed. Using dark fallback.",
       error
     );
   }
@@ -390,7 +391,7 @@ window.LittleWorld.addRoads = function (scene) {
   return true;
 };
 
-console.log("Little World Realistic Roads V3 loaded successfully");
+console.log("Little World Realistic Roads V4 loaded successfully");
 
 })();
    
