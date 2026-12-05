@@ -1,6 +1,6 @@
 
 /* LITTLE WORLD ❤️
-   SKY.JS V7 — NATURAL WORLD SUN
+   SKY.JS V8 — NATURAL OCCLUDED SUN
    REALISTIC DAY / NIGHT
    SUN • MOON • STARS • 3D CLOUDS
    Three.js r128 compatible
@@ -22,15 +22,16 @@ const sky = new T.Group();
 sky.name = "LittleWorld_Sky";
 
 const clouds = [];
-const stars = [];
-
 let dayTime = 0.25;
 const DAY_DURATION = 600;
+
+/* SKY DOME */
 
 const skyMaterial = new T.MeshBasicMaterial({
   color: 0x83b9df,
   side: T.BackSide,
-  depthWrite: false
+  depthWrite: false,
+  depthTest: false
 });
 
 const skyDome = new T.Mesh(
@@ -41,9 +42,7 @@ const skyDome = new T.Mesh(
 skyDome.name = "SkyDome";
 sky.add(skyDome);
 
-// ----------------------------------
-// CLOUDS
-// ----------------------------------
+/* CLOUDS */
 
 const cloudMaterial = new T.MeshStandardMaterial({
   color: 0xffffff,
@@ -95,9 +94,7 @@ function createCloud(x, y, z, scale) {
   [70, 80, -300, 1.1]
 ].forEach(p => createCloud(...p));
 
-// ----------------------------------
-// SUN
-// ----------------------------------
+/* SUN */
 
 const sunGroup = new T.Group();
 sunGroup.name = "NaturalSun";
@@ -105,8 +102,8 @@ sunGroup.name = "NaturalSun";
 const sunMaterial = new T.MeshBasicMaterial({
   color: 0xffd36a,
   toneMapped: false,
-  depthTest: false,
-  depthWrite: false
+  depthTest: true,
+  depthWrite: true
 });
 
 const sunMesh = new T.Mesh(
@@ -114,7 +111,6 @@ const sunMesh = new T.Mesh(
   sunMaterial
 );
 
-sunMesh.renderOrder = 1000;
 sunGroup.add(sunMesh);
 
 const glowMaterial = new T.MeshBasicMaterial({
@@ -122,7 +118,7 @@ const glowMaterial = new T.MeshBasicMaterial({
   transparent: true,
   opacity: 0.20,
   side: T.DoubleSide,
-  depthTest: false,
+  depthTest: true,
   depthWrite: false,
   toneMapped: false
 });
@@ -132,7 +128,6 @@ const sunGlow = new T.Mesh(
   glowMaterial
 );
 
-sunGlow.renderOrder = 999;
 sunGroup.add(sunGlow);
 
 const haloMaterial = new T.MeshBasicMaterial({
@@ -140,7 +135,7 @@ const haloMaterial = new T.MeshBasicMaterial({
   transparent: true,
   opacity: 0.16,
   side: T.DoubleSide,
-  depthTest: false,
+  depthTest: true,
   depthWrite: false,
   toneMapped: false
 });
@@ -150,20 +145,17 @@ const sunHalo = new T.Mesh(
   haloMaterial
 );
 
-sunHalo.renderOrder = 1000;
 sunGroup.add(sunHalo);
 
 sky.add(sunGroup);
 
-// ----------------------------------
-// MOON
-// ----------------------------------
+/* MOON */
 
 const moonMaterial = new T.MeshBasicMaterial({
   color: 0xe8efff,
   toneMapped: false,
-  depthTest: false,
-  depthWrite: false
+  depthTest: true,
+  depthWrite: true
 });
 
 const moon = new T.Mesh(
@@ -172,12 +164,9 @@ const moon = new T.Mesh(
 );
 
 moon.name = "Moon";
-moon.renderOrder = 1000;
 sky.add(moon);
 
-// ----------------------------------
-// STARS
-// ----------------------------------
+/* STARS */
 
 const starGeometry = new T.BufferGeometry();
 const starPositions = [];
@@ -204,16 +193,14 @@ const starMaterial = new T.PointsMaterial({
   transparent: true,
   opacity: 0,
   sizeAttenuation: false,
+  depthTest: true,
   depthWrite: false
 });
 
 const starPoints = new T.Points(starGeometry, starMaterial);
-starPoints.renderOrder = 1001;
 sky.add(starPoints);
 
-// ----------------------------------
-// LIGHTING
-// ----------------------------------
+/* LIGHTING */
 
 const skyLight = new T.HemisphereLight(
   0xd8edff,
@@ -237,9 +224,9 @@ const moonLight = new T.DirectionalLight(
 moonLight.position.set(0, -100, 100);
 moonLight.castShadow = false;
 
-// ----------------------------------
-// DAY / NIGHT UPDATE
-// ----------------------------------
+/* DAY / NIGHT */
+
+let sceneFog = null;
 
 function updateDayNight() {
   const angle = dayTime * Math.PI * 2;
@@ -250,8 +237,7 @@ function updateDayNight() {
   const sunY = Math.sin(angle) * 180;
   const sunZ = -220;
 
-  // Sun's visible path stays in the sky band
-  // of the game's current camera view.
+  // Sun remains fixed in the world, never follows camera.
   const visualY = 32 + daylight * 12;
 
   sunGroup.position.set(
@@ -318,14 +304,13 @@ function updateDayNight() {
   }
 }
 
-let sceneFog = null;
-
-// ----------------------------------
-// ADD SKY TO SCENE
-// ----------------------------------
+/* ADD SKY */
 
 function addSky(scene) {
-  if (!scene) return;
+  if (!scene || !scene.isScene) {
+    console.error("Sky.js: Valid scene required");
+    return;
+  }
 
   if (sky.parent !== scene) {
     scene.add(sky);
@@ -348,9 +333,7 @@ function addSky(scene) {
   updateDayNight();
 }
 
-// ----------------------------------
-// ANIMATION
-// ----------------------------------
+/* ANIMATION */
 
 function updateSky(delta) {
   if (!Number.isFinite(delta)) return;
@@ -361,7 +344,8 @@ function updateSky(delta) {
     dayTime -= 1;
   }
 
-  clouds.forEach((cloud, i) => {
+  clouds.forEach((cloud) => {
+    const i = clouds.indexOf(cloud);
     cloud.position.x += delta * (1.5 + (i % 3) * 0.35);
 
     if (cloud.position.x > 250) {
@@ -372,9 +356,7 @@ function updateSky(delta) {
   updateDayNight();
 }
 
-// ----------------------------------
-// EXPORT
-// ----------------------------------
+/* EXPORT */
 
 window.LittleWorld.sky = sky;
 window.LittleWorld.clouds = clouds;
@@ -383,6 +365,8 @@ window.LittleWorld.sunLight = sunLight;
 window.LittleWorld.moonLight = moonLight;
 window.LittleWorld.addSky = addSky;
 window.LittleWorld.updateSky = updateSky;
+
+console.log("Little World: Natural Occluded Sky V8 loaded ❤️");
 
 })();
    
