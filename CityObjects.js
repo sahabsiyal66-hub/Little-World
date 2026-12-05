@@ -1,9 +1,9 @@
 
 /* LITTLE WORLD ❤️
-   STAGE 1 — CITY OBJECTS V9
-   GRAND CITY MALL TREE CLEARANCE FIX
-   NATURAL TREES + DARK GREEN LEAVES
-   EXISTING TEXTURES PRESERVED
+   STAGE 1 — CITY OBJECTS V10
+   SMOOTH NATURAL ROUND TREES
+   DARK GREEN LEAVES
+   EXISTING TEXTURES AND POSITIONS PRESERVED
    Three.js r128 compatible
 */
 
@@ -21,8 +21,6 @@ window.LittleWorld = window.LittleWorld || {};
 
 const cityObjects = new T.Group();
 cityObjects.name = "LittleWorld_CityObjects";
-
-/* MATERIAL HELPER */
 
 function material(color, roughness) {
   return new T.MeshStandardMaterial({
@@ -43,7 +41,7 @@ function prepareTexture(texture) {
   return texture;
 }
 
-/* BARK MATERIALS */
+/* BARK */
 
 const treeBarkMat = new T.MeshStandardMaterial({
   color: 0xffffff,
@@ -91,11 +89,11 @@ loader.load(
       mat.needsUpdate = true;
     });
 
-    console.log("V9 bark texture loaded");
+    console.log("V10 bark texture loaded");
   },
   undefined,
   function () {
-    console.error("V9 bark texture missing");
+    console.error("V10 bark texture missing");
   }
 );
 
@@ -112,11 +110,11 @@ loader.load(
       mat.needsUpdate = true;
     });
 
-    console.log("V9 leaf texture loaded");
+    console.log("V10 leaf texture loaded");
   },
   undefined,
   function () {
-    console.error("V9 leaf texture missing");
+    console.error("V10 leaf texture missing");
   }
 );
 
@@ -186,7 +184,7 @@ function safeTreePosition(x, z) {
   };
 }
 
-/* NATURAL TREE */
+/* NATURAL ROUND TREE */
 
 function createTree(x, z, scale) {
   const s = scale || 1;
@@ -266,7 +264,7 @@ function createTree(x, z, scale) {
     tree.add(branch);
   }
 
-  /* TREE CROWN */
+  /* SMOOTH DENSE LEAF CROWN */
 
   const crownParts = [
     [0, 5.25, 0, 1.05, 0.95, 1.0, leafMat],
@@ -288,7 +286,7 @@ function createTree(x, z, scale) {
 
   crownParts.forEach(function (p, i) {
     const crown = new T.Mesh(
-      new T.IcosahedronGeometry(1, 1),
+      new T.SphereGeometry(1, 16, 12),
       p[6]
     );
 
@@ -643,9 +641,7 @@ intersectionPositions.forEach(function (x) {
   });
 });
 
-/* CITY TREES
-   Grand City Mall front tree moved away.
-*/
+/* CITY TREES — POSITIONS PRESERVED */
 
 [
   [-42, -28, 1.1],
@@ -666,9 +662,7 @@ intersectionPositions.forEach(function (x) {
   createTree(p[0], p[1], p[2]);
 });
 
-/* PALM TREES
-   Palm moved away from mall wall.
-*/
+/* PALM TREES — POSITIONS PRESERVED */
 
 [
   [-32, -22], [-20, 45],
@@ -725,7 +719,7 @@ window.LittleWorld.addCityObjects = function (scene) {
   return true;
 };
 
-console.log("Little World CityObjects V9 loaded successfully ❤️");
+console.log("Little World CityObjects V10 loaded successfully ❤️");
 
 })();
    
