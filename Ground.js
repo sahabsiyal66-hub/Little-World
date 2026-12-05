@@ -1,9 +1,8 @@
-
 /* LITTLE WORLD ❤️
-   GROUND.JS — ONE LARGE REALISTIC PARK V3.2
+   GROUND.JS — REALISTIC GRASS PARK V3.3
    Three.js r128 compatible
-   Park positioned to the RIGHT of the city
-   Existing city, roads and buildings remain unchanged
+   Realistic grass texture added
+   Existing park layout preserved
 */
 
 (function () {
@@ -19,29 +18,69 @@ if (!T) {
 window.LittleWorld = window.LittleWorld || {};
 
 const ground = new T.Group();
-ground.name = "LittleWorld_MainPark_V3_2";
+ground.name = "LittleWorld_MainPark_V3_3";
 
-/* PARK LOCATION — RIGHT SIDE OF CITY */
+/* PARK LOCATION */
 
 const PX = 35;
 const PZ = -25;
 const Y = -0.43;
 
-/* MATERIALS */
+/* REALISTIC GRASS TEXTURE */
+
+const grassTexture = new T.TextureLoader().load(
+  "./realistic_grass_2k.jpg?v=1",
+  function (texture) {
+    texture.wrapS = T.RepeatWrapping;
+    texture.wrapT = T.RepeatWrapping;
+    texture.repeat.set(18, 16);
+
+    if (T.sRGBEncoding !== undefined) {
+      texture.encoding = T.sRGBEncoding;
+    }
+
+    texture.needsUpdate = true;
+    console.log("Realistic grass texture loaded ❤️");
+  },
+  undefined,
+  function () {
+    console.warn("Grass texture not found. Using green fallback.");
+  }
+);
+
+grassTexture.wrapS = T.RepeatWrapping;
+grassTexture.wrapT = T.RepeatWrapping;
+grassTexture.repeat.set(18, 16);
 
 const grass = new T.MeshStandardMaterial({
-  color: 0x477b35,
-  roughness: 1
+  map: grassTexture,
+  color: 0xb9c9ad,
+  roughness: 1,
+  metalness: 0
 });
 
 const freshGrass = new T.MeshStandardMaterial({
-  color: 0x65964a,
+  map: grassTexture,
+  color: 0xc5d9b4,
   roughness: 1
 });
 
 const darkGrass = new T.MeshStandardMaterial({
-  color: 0x315b2b,
+  map: grassTexture,
+  color: 0x536e48,
   roughness: 1
+});
+
+/* CONNECTING TERRAIN TEXTURE */
+
+const connectorTexture = grassTexture.clone();
+connectorTexture.repeat.set(90, 3);
+
+const connectorGrass = new T.MeshStandardMaterial({
+  map: connectorTexture,
+  color: 0xb9c9ad,
+  roughness: 1,
+  metalness: 0
 });
 
 const soil = new T.MeshStandardMaterial({
@@ -183,16 +222,14 @@ patch(46,2.5,pathMat,PX,PZ+13,Y+0.025);
 addMesh(
   new T.CylinderGeometry(4.3,4.6,0.28,24),
   stone,
-  PX,Y+0.14,PZ,
-  1,1,1
+  PX,Y+0.14,PZ
 );
 
 addMesh(
   new T.CylinderGeometry(3.9,3.9,0.10,24),
   water,
   PX,Y+0.34,PZ,
-  1,1,1,
-  false
+  1,1,1,false
 );
 
 addMesh(
@@ -211,8 +248,7 @@ addMesh(
   sphereGeo,
   water,
   PX,Y+1.75,PZ,
-  0.28,0.42,0.28,
-  false
+  0.28,0.42,0.28,false
 );
 
 /* FLOWER GARDENS */
@@ -370,8 +406,7 @@ function lamp(x,z) {
     lampGeo,
     lampGlow,
     x+0.7,Y+3.65,z,
-    0.65,0.55,0.65,
-    false
+    0.65,0.55,0.65,false
   );
 }
 
@@ -426,10 +461,10 @@ patch(
 
 /* CONNECTING GREEN TERRAIN */
 
-patch(360,9,grass,0,-170);
-patch(360,9,grass,0,170);
-patch(9,360,grass,-170,0);
-patch(9,360,grass,170,0);
+patch(360,9,connectorGrass,0,-170);
+patch(360,9,connectorGrass,0,170);
+patch(9,360,connectorGrass,-170,0);
+patch(9,360,connectorGrass,170,0);
 
 /* EXPORT */
 
@@ -451,8 +486,7 @@ window.LittleWorld.addGround = function(scene) {
 };
 
 console.log(
-  "Little World: Park V3.2 loaded ❤️"
+  "Little World: Realistic Grass Park V3.3 loaded ❤️"
 );
 
 })();
- 
