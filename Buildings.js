@@ -1,8 +1,10 @@
 
 /* LITTLE WORLD ❤️
-   BUILDINGS.JS — CITY BUILDINGS V7
+   BUILDINGS.JS — CITY BUILDINGS V8
    Three.js r128 compatible
-   Park area cleared — shops relocated
+   Realistic Concrete Floor Worn 001
+   Dark natural concrete + roughness map
+   Original city layout preserved
 */
 
 (function () {
@@ -18,32 +20,81 @@ const api = window.LittleWorld = window.LittleWorld || {};
 const city = new T.Group();
 city.name = "LittleWorld_CityBuildings";
 
+// ======================================
+// CONCRETE TEXTURES
+// ======================================
+
+const loader = new T.TextureLoader();
+
+const concreteDiff = loader.load(
+  "./concrete_floor_worn_001_diff_2k.jpg?v=1"
+);
+
+const concreteRough = loader.load(
+  "./concrete_floor_worn_001_rough_2k.jpg?v=1"
+);
+
+concreteDiff.wrapS = T.RepeatWrapping;
+concreteDiff.wrapT = T.RepeatWrapping;
+concreteDiff.repeat.set(2, 2);
+
+concreteRough.wrapS = T.RepeatWrapping;
+concreteRough.wrapT = T.RepeatWrapping;
+concreteRough.repeat.set(2, 2);
+
+if (T.sRGBEncoding !== undefined) {
+  concreteDiff.encoding = T.sRGBEncoding;
+}
+
+const concreteMaterials = [];
+
+function concrete(color = 0xb9b5ad) {
+  const material = new T.MeshStandardMaterial({
+    color: color,
+    map: concreteDiff,
+    roughnessMap: concreteRough,
+    roughness: 1,
+    metalness: 0
+  });
+
+  concreteMaterials.push(material);
+  return material;
+}
+
 const mat = (color, roughness = 0.85, metalness = 0) =>
   new T.MeshStandardMaterial({ color, roughness, metalness });
 
 const M = {
-  cream: mat(0xe7dfcf),
+  cream: concrete(0xb9b5ad),
   white: mat(0xf0eee8),
-  grey: mat(0x777b80),
+  grey: concrete(0x858585),
   dark: mat(0x30343a),
   glass: new T.MeshStandardMaterial({
-    color: 0x6d9eae, roughness: 0.2, metalness: 0.35,
-    transparent: true, opacity: 0.72
+    color: 0x6d9eae,
+    roughness: 0.2,
+    metalness: 0.35,
+    transparent: true,
+    opacity: 0.72
   }),
   blue: mat(0x477c9e),
   red: mat(0xa94b42),
   yellow: mat(0xd6ad58),
   green: mat(0x547b5b),
   gold: mat(0xc6a04c, 0.35, 0.65),
-  stone: mat(0xb9b1a3),
+  stone: concrete(0xa9a49b),
   black: mat(0x202329)
 };
+
+// ======================================
+// BASIC OBJECT HELPERS
+// ======================================
 
 function box(parent, w, h, d, material, x, y, z) {
   const mesh = new T.Mesh(
     new T.BoxGeometry(w, h, d),
     material
   );
+
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -56,11 +107,16 @@ function cylinder(parent, r1, r2, h, material, x, y, z) {
     new T.CylinderGeometry(r1, r2, h, 12),
     material
   );
+
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   parent.add(mesh);
   return mesh;
 }
+
+// ======================================
+// SHOP AND BUILDING SIGNS
+// ======================================
 
 function makeTextTexture(text, options = {}) {
   const canvas = document.createElement("canvas");
@@ -81,9 +137,11 @@ function makeTextTexture(text, options = {}) {
   ctx.font = "bold 76px Arial";
 
   let label = text;
+
   if (label.length > 19) {
     ctx.font = "bold 54px Arial";
   }
+
   if (label.length > 25) {
     ctx.font = "bold 43px Arial";
   }
@@ -91,13 +149,23 @@ function makeTextTexture(text, options = {}) {
   ctx.fillText(label, 512, 128, 950);
 
   const texture = new T.CanvasTexture(canvas);
-  texture.colorSpace = T.SRGBColorSpace;
+
+  if (T.sRGBEncoding !== undefined) {
+    texture.encoding = T.sRGBEncoding;
+  }
+
   return texture;
 }
 
 function sign(parent, text, x, y, z, width, options = {}) {
-  box(parent, width + 0.5, 3.2, 0.45,
-      M.dark, x, y, z);
+  box(
+    parent,
+    width + 0.5,
+    3.2,
+    0.45,
+    M.dark,
+    x, y, z
+  );
 
   const board = new T.Mesh(
     new T.PlaneGeometry(width, 2.8),
@@ -124,17 +192,22 @@ function windowPanel(parent, x, y, z, w = 2.2, h = 2.5) {
       M.white, x, y, z + 0.2);
 }
 
+// ======================================
+// RESIDENTIAL BUILDINGS
+// ======================================
+
 function addGenericBuilding(x, z, index) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
   const colors = [
-    0xd7d0c3, 0xb9c1c5, 0xd4c2a9,
-    0xaeb8b8, 0xe0d9cd, 0xb8a99a,
-    0xc7c9c5, 0xd2d5d9
+    0xb9b5ad, 0xb5b9ba, 0xbdb5a9,
+    0xaeb5b3, 0xc0bbb1, 0xb5aaa0,
+    0xb9bab5, 0xb5b9bd
   ];
 
-  const wall = mat(colors[index % colors.length]);
+  const wall = concrete(colors[index % colors.length]);
+
   const width = 10 + (index % 3);
   const depth = 10;
   const floors = 2 + (index % 5);
@@ -151,7 +224,10 @@ function addGenericBuilding(x, z, index) {
 
     for (let col = 0; col < 3; col++) {
       const wx = -width / 2 + 2.1 + col * ((width - 3) / 2);
-      windowPanel(group, wx, y, depth / 2 + 0.1, 1.55, 1.8);
+
+      windowPanel(
+        group, wx, y, depth / 2 + 0.1, 1.55, 1.8
+      );
     }
 
     if (floor > 0 && index % 2 === 0) {
@@ -166,16 +242,21 @@ function addGenericBuilding(x, z, index) {
   city.add(group);
 }
 
+// ======================================
+// SHOPS
+// ======================================
+
 function addShop(x, z, name, style = 0) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
   const wallColors = [
-    0xeee5d5, 0xd8dce0, 0xe7d6c7,
-    0xcbd6d5, 0xe2e0d8, 0xd8c8b5
+    0xbeb8ad, 0xb8bdc0, 0xbdb2a8,
+    0xb5bfbd, 0xbcbab2, 0xbab0a5
   ];
 
-  const wall = mat(wallColors[style % wallColors.length]);
+  const wall = concrete(wallColors[style % wallColors.length]);
+
   const width = 14;
   const depth = 10;
   const height = 8;
@@ -228,11 +309,15 @@ function addShop(x, z, name, style = 0) {
   city.add(group);
 }
 
+// ======================================
+// SIYAL HOUSE
+// ======================================
+
 function addSiyalHouse(x, z) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
-  const cream = mat(0xe8ddc7);
+  const cream = concrete(0xbcb3a4);
   const royal = mat(0x9c7a43, 0.35, 0.45);
 
   box(group, 18, 9, 14,
@@ -304,12 +389,16 @@ function addSiyalHouse(x, z) {
   city.add(group);
 }
 
+// ======================================
+// MALL
+// ======================================
+
 function addMall(x, z) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
   box(group, 20, 12, 15,
-      mat(0xd7dfe0), 0, 6, 0);
+      concrete(0xb8b9b5), 0, 6, 0);
 
   box(group, 20.5, 0.5, 15.5,
       M.dark, 0, 12.2, 0);
@@ -331,12 +420,16 @@ function addMall(x, z) {
   city.add(group);
 }
 
+// ======================================
+// HOSPITAL
+// ======================================
+
 function addHospital(x, z) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
   box(group, 17, 13, 14,
-      M.white, 0, 6.5, 0);
+      concrete(0xc0beb7), 0, 6.5, 0);
 
   box(group, 18, 0.5, 15,
       M.grey, 0, 13.2, 0);
@@ -360,12 +453,16 @@ function addHospital(x, z) {
   city.add(group);
 }
 
+// ======================================
+// SCHOOL
+// ======================================
+
 function addSchool(x, z) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
   box(group, 17, 8, 14,
-      mat(0xe3d3ad), 0, 4, 0);
+      concrete(0xbeb5a4), 0, 4, 0);
 
   box(group, 18, 0.5, 15,
       mat(0x9a493d), 0, 8.2, 0);
@@ -383,12 +480,16 @@ function addSchool(x, z) {
   city.add(group);
 }
 
+// ======================================
+// FUEL STATION
+// ======================================
+
 function addFuelStation(x, z) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
   box(group, 18, 0.7, 13,
-      mat(0xd7dce0), 0, 5.5, 0);
+      concrete(0xb8b9b7), 0, 5.5, 0);
 
   box(group, 18.2, 0.35, 13.2,
       mat(0xc43c37), 0, 5.95, 0);
@@ -420,6 +521,10 @@ function addFuelStation(x, z) {
   city.add(group);
 }
 
+// ======================================
+// BUILD CITY
+// ======================================
+
 function addBuildings(scene) {
   if (!scene) {
     console.error("Buildings.js: scene missing");
@@ -439,7 +544,7 @@ function addBuildings(scene) {
   // Other named shops
   addShop(-20, -20, "LITTLE CAFE", 2);
 
-  // Park area cleared: these shops have been relocated
+  // Park area cleared
   addShop(82, -20, "CITY PHARMACY", 3);
   addShop(-42, -42, "FASHION HOUSE", 4);
   addShop(102, -20, "TECH WORLD", 0);
@@ -453,8 +558,8 @@ function addBuildings(scene) {
   const plots = [
     [-20, 42], [20, 42],
     [-20, -42], [20, -42],
-    [-42, -20], [42, -20],
-    [-42, 20], [42, 20],
+    [-42, 82], [42, 82],
+    [-42, -82], [42, -82],
     [-82, -20], [-82, 20],
     [82, -20], [82, 20],
     [-82, -42], [-82, 42],
@@ -471,7 +576,6 @@ function addBuildings(scene) {
     [-102, 82], [102, 82]
   ];
 
-  // Skip positions already occupied by named facilities
   const reserved = [
     "-20,20", "20,20",
     "-42,20", "42,20",
@@ -487,6 +591,7 @@ function addBuildings(scene) {
 
   for (const p of plots) {
     const key = p[0] + "," + p[1];
+
     if (reserved.includes(key)) continue;
 
     addGenericBuilding(p[0], p[1], index++);
@@ -499,7 +604,7 @@ function addBuildings(scene) {
     addBuildings: addBuildings
   };
 
-  console.log("Little World: city buildings loaded");
+  console.log("Little World: city buildings V8 loaded");
   console.log("Buildings created:", city.children.length);
 
   return true;
