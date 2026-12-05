@@ -1,10 +1,9 @@
 
 /* LITTLE WORLD ❤️
-   STAGE 1 — CITY OBJECTS V7
-   REALISTIC NATURAL TREES
-   DARK GREEN LEAVES + NATURAL BROWN BARK
-   ROAD CLEARANCE FIX
-   EXISTING TEXTURE FILES
+   STAGE 1 — CITY OBJECTS V8
+   HOSPITAL ENTRANCE CLEARANCE FIX
+   NATURAL TREES + DARK GREEN LEAVES
+   EXISTING TEXTURES PRESERVED
    Three.js r128 compatible
 */
 
@@ -64,7 +63,7 @@ const branchBarkMat = new T.MeshStandardMaterial({
   metalness: 0
 });
 
-/* NATURAL DARK GREEN LEAVES */
+/* DARK GREEN LEAVES */
 
 const leafMat = material(0x12351a, 1);
 const lightLeafMat = material(0x1d4822, 1);
@@ -92,11 +91,11 @@ loader.load(
       mat.needsUpdate = true;
     });
 
-    console.log("V7 bark texture loaded");
+    console.log("V8 bark texture loaded");
   },
   undefined,
   function () {
-    console.error("V7 bark texture missing");
+    console.error("V8 bark texture missing");
   }
 );
 
@@ -113,11 +112,11 @@ loader.load(
       mat.needsUpdate = true;
     });
 
-    console.log("V7 dark leaf texture loaded");
+    console.log("V8 leaf texture loaded");
   },
   undefined,
   function () {
-    console.error("V7 leaf texture missing");
+    console.error("V8 leaf texture missing");
   }
 );
 
@@ -156,11 +155,7 @@ function addBox(parent, w, h, d, mat, x, y, z) {
   return mesh;
 }
 
-/* ROAD CLEARANCE
-   Roads run along X/Z = -60, 0, 60.
-   Road width = 14 units.
-   Trees are moved outside the road plus safety margin.
-*/
+/* ROAD CLEARANCE */
 
 const roadLines = [-60, 0, 60];
 const ROAD_SAFE_DISTANCE = 11;
@@ -273,10 +268,7 @@ function createTree(x, z, scale) {
     tree.add(branch);
   }
 
-  /* IRREGULAR NATURAL TREE CROWN
-     Different sizes and overlapping shapes
-     avoid the perfect ball appearance.
-  */
+  /* IRREGULAR TREE CROWN */
 
   const crownParts = [
     [0, 5.25, 0, 1.05, 0.95, 1.0, leafMat],
@@ -655,13 +647,16 @@ intersectionPositions.forEach(function (x) {
   });
 });
 
-/* CITY TREES */
+/* CITY TREES
+   Hospital front tree moved from [42,28]
+   to [75,35] to clear the entrance.
+*/
 
 [
   [-42, -28, 1.1],
   [-42, 28, 1.0],
   [42, -28, 1.1],
-  [42, 28, 1.0],
+  [75, 35, 1.0],
   [-105, -40, 1.2],
   [105, 40, 1.2],
   [-110, 100, 1.1],
@@ -676,11 +671,13 @@ intersectionPositions.forEach(function (x) {
   createTree(p[0], p[1], p[2]);
 });
 
-/* PALM TREES */
+/* PALM TREES
+   Nearby palm moved away from hospital entrance.
+*/
 
 [
   [-32, -22], [-32, 22],
-  [32, -22], [32, 22],
+  [32, -22], [75, 48],
   [-92, -22], [-92, 22],
   [92, -22], [92, 22],
   [-22, 92], [22, 92],
@@ -733,7 +730,7 @@ window.LittleWorld.addCityObjects = function (scene) {
   return true;
 };
 
-console.log("Little World CityObjects V7 loaded successfully");
+console.log("Little World CityObjects V8 loaded successfully ❤️");
 
 })();
-                  
+       
