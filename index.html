@@ -101,12 +101,6 @@ canvas{
  pointer-events:none;
  z-index:2;
 }
-
-@media (orientation:portrait){
- #startScreen p:after{
-  content:"";
- }
-}
 </style>
 </head>
 
@@ -130,7 +124,7 @@ canvas{
 <script src="Roads.js"></script>
 <script src="Buildings.js"></script>
 <script src="Sky.js"></script>
-<script src="Ground.js"></script>
+<script src="Ground.js?v=32"></script>
 <script src="CityObjects.js"></script>
 <script src="World.js"></script>
 
@@ -402,7 +396,7 @@ function resizeGame(){
 window.addEventListener("resize",resizeGame);
 window.addEventListener("orientationchange",resizeGame);
 
-/* START BUTTON: FULLSCREEN + LANDSCAPE */
+/* START BUTTON */
 
 startButton.addEventListener("click",async function(){
 
