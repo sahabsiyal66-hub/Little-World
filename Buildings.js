@@ -1,8 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   BUILDINGS.JS — CITY BUILDINGS V6
+   BUILDINGS.JS — CITY BUILDINGS V7
    Three.js r128 compatible
-   Clear roads, spaced buildings, visible landmarks
+   Park area cleared — shops relocated
 */
 
 (function () {
@@ -186,7 +186,6 @@ function addShop(x, z, name, style = 0) {
   box(group, width + 0.4, 0.35, depth + 0.4,
       M.dark, 0, height + 0.15, 0);
 
-  // Large, readable shop sign
   const signColors = [
     "#263d53", "#472c27", "#315d54",
     "#633c48", "#344c6a", "#4d4a35"
@@ -199,7 +198,6 @@ function addShop(x, z, name, style = 0) {
          border: "#e4c16c"
        });
 
-  // Shopfront glass
   box(group, 8.8, 3.4, 0.18,
       M.dark, -1.7, 2.15, depth / 2 + 0.12);
 
@@ -212,7 +210,6 @@ function addShop(x, z, name, style = 0) {
   box(group, 1.35, 3.05, 0.12,
       M.glass, 4.9, 1.85, depth / 2 + 0.27);
 
-  // Entrance step and awning
   box(group, 10.5, 0.25, 1.2,
       M.stone, -0.5, 0.15, depth / 2 + 0.7);
 
@@ -224,7 +221,6 @@ function addShop(x, z, name, style = 0) {
   box(group, 14.2, 0.35, 1.3,
       mat(awningColor), 0, 4.2, depth / 2 + 0.65);
 
-  // Upper windows
   windowPanel(group, -3.7, 5.1, depth / 2 + 0.1, 2.2, 1.3);
   windowPanel(group, 0, 5.1, depth / 2 + 0.1, 2.2, 1.3);
   windowPanel(group, 3.7, 5.1, depth / 2 + 0.1, 2.2, 1.3);
@@ -239,28 +235,24 @@ function addSiyalHouse(x, z) {
   const cream = mat(0xe8ddc7);
   const royal = mat(0x9c7a43, 0.35, 0.45);
 
-  // Main royal mansion
   box(group, 18, 9, 14,
       cream, 0, 4.5, 0);
 
   box(group, 19, 0.5, 15,
       royal, 0, 9.1, 0);
 
-  // Two side wings
   box(group, 5, 7, 12,
       M.white, -11.5, 3.5, 0);
 
   box(group, 5, 7, 12,
       M.white, 11.5, 3.5, 0);
 
-  // Royal entrance
   box(group, 5, 6, 0.7,
       royal, 0, 3, 7.1);
 
   box(group, 2.3, 4.5, 0.8,
       M.dark, 0, 2.25, 7.55);
 
-  // Grand columns
   for (const px of [-7, -3.5, 3.5, 7]) {
     cylinder(group, 0.48, 0.62, 6,
         M.white, px, 3, 7.35);
@@ -272,19 +264,16 @@ function addSiyalHouse(x, z) {
         royal, px, 0.2, 7.35);
   }
 
-  // Upper windows
   for (const px of [-6, 0, 6]) {
     windowPanel(group, px, 6.8, 7.12, 2.5, 2.4);
   }
 
-  // Gold roof details
   box(group, 7, 0.45, 4,
       royal, 0, 9.7, 0);
 
   cylinder(group, 1.0, 0.5, 2.0,
       royal, 0, 11, 0);
 
-  // Front sign — clearly visible from avenue
   sign(group, "SIYAL HOUSE", 0, 12.2, 7.6,
        16, {
          background: "#33251b",
@@ -292,14 +281,12 @@ function addSiyalHouse(x, z) {
          border: "#d8b45e"
        });
 
-  // Front garden and driveway
   box(group, 23, 0.18, 5,
       mat(0x58734a), 0, 0.05, 11.5);
 
   box(group, 7, 0.16, 12,
       mat(0xaaa69d), 0, 0.12, 16);
 
-  // Gate pillars
   for (const px of [-11, 11]) {
     box(group, 1.4, 4.5, 1.4,
         royal, px, 2.25, 17);
@@ -308,7 +295,6 @@ function addSiyalHouse(x, z) {
         M.white, px, 4.6, 17);
   }
 
-  // Fountain
   cylinder(group, 2.2, 2.5, 0.5,
       M.stone, 0, 0.35, 12.5);
 
@@ -365,7 +351,6 @@ function addHospital(x, z) {
   box(group, 3, 4, 0.2,
       mat(0xb9d9e6), 0, 2.5, 7.2);
 
-  // Red medical cross
   box(group, 2.8, 0.65, 0.25,
       mat(0xc83238), 0, 8.5, 7.4);
 
@@ -402,21 +387,18 @@ function addFuelStation(x, z) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
-  // Canopy
   box(group, 18, 0.7, 13,
       mat(0xd7dce0), 0, 5.5, 0);
 
   box(group, 18.2, 0.35, 13.2,
       mat(0xc43c37), 0, 5.95, 0);
 
-  // Fuel station sign
   sign(group, "FUEL STATION",
       0, 7.2, 6.8, 16, {
         background: "#bd3434",
         color: "#ffffff"
       });
 
-  // Support columns
   for (const px of [-7, 7]) {
     for (const pz of [-4.5, 4.5]) {
       box(group, 0.55, 5, 0.55,
@@ -424,7 +406,6 @@ function addFuelStation(x, z) {
     }
   }
 
-  // Three fuel pumps
   for (const px of [-5, 0, 5]) {
     box(group, 1.5, 2.6, 1.1,
         M.white, px, 1.4, 0);
@@ -445,29 +426,30 @@ function addBuildings(scene) {
     return false;
   }
 
-  // Prominent landmarks in the starting camera area.
-  // Both face the avenue and remain outside the road.
+  // Main landmarks
   addShop(-20, 20, "D.J DRY FRUITS & NIMKO", 1);
   addSiyalHouse(20, 20);
 
-  // Distinct city facilities
+  // City facilities
   addMall(-42, 20);
   addHospital(42, 20);
   addSchool(-42, -20);
   addFuelStation(42, -20);
 
-  // Other named shops across the city
+  // Other named shops
   addShop(-20, -20, "LITTLE CAFE", 2);
-  addShop(20, -20, "CITY PHARMACY", 3);
+
+  // Park area cleared: these shops have been relocated
+  addShop(82, -20, "CITY PHARMACY", 3);
   addShop(-42, -42, "FASHION HOUSE", 4);
-  addShop(42, -42, "TECH WORLD", 0);
+  addShop(102, -20, "TECH WORLD", 0);
   addShop(-20, -42, "CITY RESTAURANT", 2);
-  addShop(20, -42, "FRESH BAKERY", 5);
+  addShop(82, -42, "FRESH BAKERY", 5);
+
   addShop(-42, 42, "GROCERY STORE", 0);
   addShop(42, 42, "SUPER MARKET", 4);
 
-  // Residential and office buildings.
-  // Plots stay away from the main roads at -60, 0 and 60.
+  // Residential and office buildings
   const plots = [
     [-20, 42], [20, 42],
     [-20, -42], [20, -42],
@@ -489,15 +471,16 @@ function addBuildings(scene) {
     [-102, 82], [102, 82]
   ];
 
-  // Skip positions already occupied by named facilities.
+  // Skip positions already occupied by named facilities
   const reserved = [
     "-20,20", "20,20",
     "-42,20", "42,20",
     "-42,-20", "42,-20",
-    "-20,-20", "20,-20",
-    "-42,-42", "42,-42",
-    "-20,-42", "20,-42",
-    "-42,42", "42,42"
+    "-20,-20",
+    "-42,-42",
+    "-20,-42",
+    "-42,42", "42,42",
+    "82,-20", "102,-20", "82,-42"
   ];
 
   let index = 0;
@@ -528,3 +511,4 @@ api.buildings = {
 };
 
 })();
+   
