@@ -103,7 +103,7 @@ html.force-landscape canvas{
 
 <div id="brand">LITTLE WORLD ❤️</div>
 
-<!-- GAME MODULES: ORDER IMPORTANT -->
+<!-- GAME MODULES -->
 
 <script src="three.min.js"></script>
 <script src="GLTFLoader.js"></script>
@@ -114,9 +114,11 @@ html.force-landscape canvas{
 <script src="Ground.js?v=35"></script>
 <script src="CityObjects.js?v=16"></script>
 
-<!-- PEOPLE V5 MUST LOAD BEFORE WORLD.JS -->
-<script src="People.js?v=5"></script>
-<script src="World.js?v=5"></script>
+<!-- UPDATED PEOPLE MODULE -->
+<script src="People.js?v=6"></script>
+
+<!-- UPDATED WORLD MANAGER -->
+<script src="World.js?v=6"></script>
 
 <script>
 (function(){
@@ -137,15 +139,11 @@ function isPortrait(){
 }
 
 function updateOrientationMode(){
- const portrait=isPortrait();
-
- if(portrait){
+ if(isPortrait()){
   document.documentElement.classList.add("force-landscape");
  }else{
   document.documentElement.classList.remove("force-landscape");
  }
-
- return portrait;
 }
 
 function getGameSize(){
@@ -269,10 +267,12 @@ const ready=window.LittleWorld.World.initialize(scene);
 
 if(!ready){
  const status=window.LittleWorld.World.getStatus();
+
  errorMessage(
-  "World modules error: " +
+  "World modules error: "+
   (status.error || "Unknown module error")
  );
+
  return;
 }
 
@@ -506,5 +506,4 @@ startScreen.style.display="flex";
 </script>
 
 </body>
- </html>
- 
+</html>
