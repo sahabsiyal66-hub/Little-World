@@ -121,11 +121,12 @@ canvas{
 <div id="hint">1 Finger: Move Camera • 2 Fingers: Zoom</div>
 
 <!-- THREE.JS -->
-
 <script src="three.min.js"></script>
 
-<!-- ENVIRONMENT MODULES -->
+<!-- GLB MODEL LOADER -->
+<script src="GLTFLoader.js"></script>
 
+<!-- ENVIRONMENT MODULES -->
 <script src="Roads.js"></script>
 <script src="Buildings.js"></script>
 <script src="Sky.js"></script>
@@ -152,24 +153,21 @@ if(!window.THREE){
  return;
 }
 
+if(!window.THREE.GLTFLoader){
+ showError("GLTFLoader.js load nahi hua");
+ return;
+}
+
 try{
 
 const T=window.THREE;
 
 /* SCENE */
-
 const scene=new T.Scene();
-
 scene.background=new T.Color(0x071326);
-
-/* FOG REMOVED
-   Sky module controls the changing sky.
-*/
-
 scene.fog=null;
 
 /* CAMERA */
-
 const camera=new T.PerspectiveCamera(
  62,
  window.innerWidth/window.innerHeight,
@@ -201,7 +199,6 @@ function updateCamera(){
 updateCamera();
 
 /* RENDERER */
-
 const renderer=new T.WebGLRenderer({
  antialias:true,
  alpha:false,
@@ -240,7 +237,6 @@ if(
 document.body.appendChild(renderer.domElement);
 
 /* BASE TERRAIN */
-
 const baseGround=new T.Mesh(
  new T.PlaneGeometry(360,360),
  new T.MeshStandardMaterial({
@@ -252,11 +248,9 @@ const baseGround=new T.Mesh(
 baseGround.rotation.x=-Math.PI/2;
 baseGround.position.y=-0.5;
 baseGround.receiveShadow=true;
-
 scene.add(baseGround);
 
 /* LOAD WORLD */
-
 if(
  !window.LittleWorld ||
  !window.LittleWorld.World
@@ -276,7 +270,6 @@ if(!worldLoaded){
 }
 
 /* CAMERA TOUCH CONTROLS */
-
 const canvas=renderer.domElement;
 const activePointers=new Map();
 
@@ -297,7 +290,6 @@ function pointerDistance(){
 }
 
 /* POINTER DOWN */
-
 canvas.addEventListener("pointerdown",function(event){
 
  event.preventDefault();
@@ -322,7 +314,6 @@ canvas.addEventListener("pointerdown",function(event){
 });
 
 /* POINTER MOVE */
-
 canvas.addEventListener("pointermove",function(event){
 
  if(!activePointers.has(event.pointerId))return;
@@ -361,7 +352,6 @@ canvas.addEventListener("pointermove",function(event){
 });
 
 /* POINTER END */
-
 function endPointer(event){
 
  activePointers.delete(event.pointerId);
@@ -388,19 +378,15 @@ canvas.addEventListener("pointercancel",endPointer);
 canvas.addEventListener("lostpointercapture",endPointer);
 
 /* MOUSE ZOOM */
-
 canvas.addEventListener("wheel",function(event){
 
  event.preventDefault();
-
  cameraRadius+=event.deltaY*0.04;
-
  updateCamera();
 
 },{passive:false});
 
 /* RESIZE */
-
 function resizeGame(){
 
  const width=window.innerWidth;
@@ -420,7 +406,6 @@ window.addEventListener("resize",resizeGame);
 window.addEventListener("orientationchange",resizeGame);
 
 /* START BUTTON */
-
 startButton.addEventListener("click",async function(){
 
  try{
@@ -434,10 +419,7 @@ startButton.addEventListener("click",async function(){
 
  }catch(error){
 
-  console.log(
-   "Fullscreen unavailable:",
-   error
-  );
+  console.log("Fullscreen unavailable:",error);
  }
 
  try{
@@ -451,19 +433,14 @@ startButton.addEventListener("click",async function(){
 
  }catch(error){
 
-  console.log(
-   "Landscape lock unavailable:",
-   error
-  );
+  console.log("Landscape lock unavailable:",error);
  }
 
  resizeGame();
-
  startScreen.style.display="none";
 });
 
 /* ANIMATION */
-
 const clock=new T.Clock();
 
 function animate(){
@@ -475,24 +452,18 @@ function animate(){
   0.05
  );
 
- /* AUTOMATIC DAY / NIGHT UPDATE */
-
  window.LittleWorld.World.update(delta);
-
- /* RENDER */
-
  renderer.render(scene,camera);
 }
 
 /* READY */
-
 animate();
 
 loading.style.display="none";
 startScreen.style.display="flex";
 
 console.log(
- "Little World Day/Night system connected ❤️"
+ "Little World GLTFLoader connected ❤️"
 );
 
 }catch(error){
