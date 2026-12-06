@@ -10,51 +10,37 @@
 <style>
 *{box-sizing:border-box}
 html,body{
- margin:0;
- width:100%;
- height:100%;
- overflow:hidden;
- background:#83b9df;
- touch-action:none;
+ margin:0;width:100%;height:100%;overflow:hidden;
+ background:#83b9df;touch-action:none;
 }
-canvas{
- display:block;
- width:100%;
- height:100%;
-}
+canvas{display:block;width:100%;height:100%}
 #loading,#startScreen{
- position:fixed;
- inset:0;
- display:flex;
- align-items:center;
- justify-content:center;
- flex-direction:column;
- background:#17232d;
- color:white;
- font-family:Arial;
- text-align:center;
- z-index:10;
- padding:20px;
+ position:fixed;inset:0;display:flex;align-items:center;
+ justify-content:center;flex-direction:column;
+ background:#17232d;color:white;font-family:Arial;
+ text-align:center;z-index:10;padding:20px;
 }
 #startScreen{display:none}
 #startScreen h1{letter-spacing:3px}
 #startButton{
- padding:14px 30px;
- border:0;
- border-radius:25px;
- background:#d7b36b;
- font-weight:bold;
+ padding:14px 30px;border:0;border-radius:25px;
+ background:#d7b36b;font-weight:bold;
 }
 #brand{
- position:fixed;
- top:12px;
- left:0;
- right:0;
- text-align:center;
- color:white;
- font:bold 17px Arial;
- text-shadow:0 2px 8px #000;
- pointer-events:none;
+ position:fixed;top:12px;left:0;right:0;
+ text-align:center;color:white;font:bold 17px Arial;
+ text-shadow:0 2px 8px #000;pointer-events:none;
+ z-index:2;
+}
+#rotateNotice{
+ display:none;position:fixed;inset:0;z-index:20;
+ background:#17232d;color:white;
+ align-items:center;justify-content:center;
+ flex-direction:column;text-align:center;
+ font: bold 20px Arial;padding:25px;
+}
+@media (orientation:portrait){
+ #rotateNotice{display:flex}
 }
 </style>
 </head>
@@ -67,6 +53,12 @@ canvas{
  <h1>LITTLE WORLD ❤️</h1>
  <p>Your world is ready.<br>Rotate your phone horizontally.</p>
  <button id="startButton">START GAME</button>
+</div>
+
+<div id="rotateNotice">
+ <div style="font-size:48px">📱 ↻</div>
+ <p>Please rotate your phone horizontally</p>
+ <small>Little World is designed for Landscape mode</small>
 </div>
 
 <div id="brand">LITTLE WORLD ❤️</div>
@@ -144,37 +136,19 @@ function updateCamera(){
  camera.lookAt(target);
 }
 
-/* LIGHTS */
-
-scene.add(
- new T.HemisphereLight(
-  0xd9edff,
-  0x665b43,
-  1.2
- )
-);
-
-const sun=new T.DirectionalLight(
- 0xffd6a0,
- 1.4
-);
-
-sun.position.set(-75,110,55);
-scene.add(sun);
-
-/* MOBILE OPTIMIZED RENDERER */
+/* MOBILE RENDERER WITH ANTI-ALIASING */
 
 const renderer=new T.WebGLRenderer({
- antialias:false,
+ antialias:true,
  alpha:false,
  powerPreference:"low-power"
 });
 
-/* REDUCED MOBILE RESOLUTION */
+/* Balanced resolution for Android phones */
 
 const mobilePixelRatio=Math.min(
  window.devicePixelRatio||1,
- 0.75
+ 1
 );
 
 renderer.setPixelRatio(mobilePixelRatio);
@@ -184,12 +158,16 @@ renderer.setSize(
  window.innerHeight
 );
 
-/* GPU LOAD REDUCTION */
-
 renderer.shadowMap.enabled=false;
 
 if(T.NoToneMapping!==undefined){
  renderer.toneMapping=T.NoToneMapping;
+}
+
+if(T.SRGBColorSpace!==undefined && "outputColorSpace" in renderer){
+ renderer.outputColorSpace=T.SRGBColorSpace;
+}else if(T.sRGBEncoding!==undefined && "outputEncoding" in renderer){
+ renderer.outputEncoding=T.sRGBEncoding;
 }
 
 document.body.appendChild(renderer.domElement);
@@ -210,6 +188,41 @@ if(!ready){
  errorMessage("World modules mein error hai");
  return;
 }
+
+/* TEXTURE FILTERING AND MIPMAPS */
+
+const maxAnisotropy=Math.min(
+ renderer.capabilities.getMaxAnisotropy(),
+ 4
+);
+
+scene.traverse(object=>{
+
+ if(!object.isMesh || !object.material)return;
+
+ const materials=Array.isArray(object.material)
+  ? object.material
+  : [object.material];
+
+ materials.forEach(material=>{
+
+  if(!material)return;
+
+  ["map","normalMap","roughnessMap","metalnessMap","aoMap","emissiveMap"]
+  .forEach(key=>{
+
+   const texture=material[key];
+
+   if(!texture || !texture.isTexture)return;
+
+   texture.generateMipmaps=true;
+   texture.minFilter=T.LinearMipmapLinearFilter;
+   texture.magFilter=T.LinearFilter;
+   texture.anisotropy=maxAnisotropy;
+   texture.needsUpdate=true;
+  });
+ });
+});
 
 /* CAMERA TOUCH CONTROLS */
 
@@ -299,27 +312,25 @@ function pointerEnd(e){
 canvas.addEventListener("pointerup",pointerEnd);
 canvas.addEventListener("pointercancel",pointerEnd);
 
-/* RESIZE */
+/* RESIZE AND CAMERA ASPECT */
 
 function resize(){
 
- camera.aspect=
-  window.innerWidth/window.innerHeight;
+ const width=window.innerWidth;
+ const height=window.innerHeight;
 
+ if(width<=0 || height<=0)return;
+
+ camera.aspect=width/height;
  camera.updateProjectionMatrix();
 
- renderer.setSize(
-  window.innerWidth,
-  window.innerHeight
- );
+ renderer.setSize(width,height);
 }
 
 window.addEventListener("resize",resize);
-
-window.addEventListener(
- "orientationchange",
- resize
-);
+window.addEventListener("orientationchange",()=>{
+ setTimeout(resize,250);
+});
 
 /* START GAME */
 
@@ -335,10 +346,7 @@ startButton.addEventListener("click",async()=>{
 
  try{
 
-  if(
-   screen.orientation &&
-   screen.orientation.lock
-  ){
+  if(screen.orientation && screen.orientation.lock){
    await screen.orientation.lock("landscape");
   }
 
@@ -376,12 +384,6 @@ function animate(time){
   0.05
  );
 
- /*
-   SKY UPDATE SLOWER
-   Rendering 30 FPS rahegi.
-   Sky update 10 FPS par hoga.
- */
-
  skyTimer+=delta;
 
  if(skyTimer>=SKY_UPDATE_INTERVAL){
@@ -391,14 +393,13 @@ function animate(time){
   skyTimer=0;
  }
 
- /* RENDER */
-
  renderer.render(scene,camera);
 }
 
 /* INITIALIZE */
 
 updateCamera();
+resize();
 
 requestAnimationFrame(animate);
 
