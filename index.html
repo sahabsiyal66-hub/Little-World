@@ -10,32 +10,55 @@
 <style>
 *{box-sizing:border-box}
 html,body{
- margin:0;width:100%;height:100%;
- overflow:hidden;background:#83b9df;
+ margin:0;
+ width:100%;
+ height:100%;
+ overflow:hidden;
+ background:#83b9df;
  touch-action:none;
 }
-canvas{display:block;width:100%;height:100%}
+canvas{
+ display:block;
+ width:100%;
+ height:100%;
+}
 #loading,#startScreen{
- position:fixed;inset:0;
- display:flex;align-items:center;
- justify-content:center;flex-direction:column;
- background:#17232d;color:white;
- font-family:Arial;text-align:center;
- z-index:10;padding:20px;
+ position:fixed;
+ inset:0;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ flex-direction:column;
+ background:#17232d;
+ color:white;
+ font-family:Arial;
+ text-align:center;
+ z-index:10;
+ padding:20px;
 }
 #startScreen{display:none}
 #startScreen h1{letter-spacing:3px}
 #startButton{
- padding:14px 30px;border:0;border-radius:25px;
- background:#d7b36b;font-weight:bold;
+ padding:14px 30px;
+ border:0;
+ border-radius:25px;
+ background:#d7b36b;
+ font-weight:bold;
 }
 #brand{
- position:fixed;top:12px;left:0;right:0;
- text-align:center;color:white;font:bold 17px Arial;
- text-shadow:0 2px 8px #000;pointer-events:none;
+ position:fixed;
+ top:12px;
+ left:0;
+ right:0;
+ text-align:center;
+ color:white;
+ font:bold 17px Arial;
+ text-shadow:0 2px 8px #000;
+ pointer-events:none;
 }
 </style>
 </head>
+
 <body>
 
 <div id="loading">Loading Little World ❤️</div>
@@ -86,21 +109,29 @@ if(!T.GLTFLoader){
 }
 
 /* SCENE */
+
 const scene=new T.Scene();
+
 scene.background=new T.Color(0x91b9d2);
 scene.fog=new T.Fog(0x91b9d2,210,430);
 
 /* CAMERA */
+
 const camera=new T.PerspectiveCamera(
- 62,window.innerWidth/window.innerHeight,0.1,700
+ 62,
+ window.innerWidth/window.innerHeight,
+ 0.1,
+ 700
 );
 
 const target=new T.Vector3(0,3,0);
+
 let radius=40;
 let theta=0;
 let phi=1.17;
 
 function updateCamera(){
+
  phi=Math.max(0.48,Math.min(1.48,phi));
  radius=Math.max(18,Math.min(105,radius));
 
@@ -114,26 +145,47 @@ function updateCamera(){
 }
 
 /* LIGHTS */
-scene.add(new T.HemisphereLight(0xd9edff,0x665b43,1.2));
 
-const sun=new T.DirectionalLight(0xffd6a0,1.4);
+scene.add(
+ new T.HemisphereLight(
+  0xd9edff,
+  0x665b43,
+  1.2
+ )
+);
+
+const sun=new T.DirectionalLight(
+ 0xffd6a0,
+ 1.4
+);
+
 sun.position.set(-75,110,55);
 scene.add(sun);
 
-/* RENDERER - MOBILE OPTIMIZED */
+/* MOBILE OPTIMIZED RENDERER */
+
 const renderer=new T.WebGLRenderer({
  antialias:false,
  alpha:false,
  powerPreference:"low-power"
 });
 
-renderer.setPixelRatio(
- Math.min(window.devicePixelRatio||1,0.85)
+/* REDUCED MOBILE RESOLUTION */
+
+const mobilePixelRatio=Math.min(
+ window.devicePixelRatio||1,
+ 0.75
 );
 
-renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.setPixelRatio(mobilePixelRatio);
+
+renderer.setSize(
+ window.innerWidth,
+ window.innerHeight
+);
 
 /* GPU LOAD REDUCTION */
+
 renderer.shadowMap.enabled=false;
 
 if(T.NoToneMapping!==undefined){
@@ -142,20 +194,12 @@ if(T.NoToneMapping!==undefined){
 
 document.body.appendChild(renderer.domElement);
 
-/* BASE GROUND */
-const base=new T.Mesh(
- new T.PlaneGeometry(360,360),
- new T.MeshStandardMaterial({
-  color:0x526b48,
-  roughness:1
- })
-);
-base.rotation.x=-Math.PI/2;
-base.position.y=-0.5;
-scene.add(base);
-
 /* WORLD */
-if(!window.LittleWorld || !window.LittleWorld.World){
+
+if(
+ !window.LittleWorld ||
+ !window.LittleWorld.World
+){
  errorMessage("World.js load nahi hui");
  return;
 }
@@ -167,51 +211,88 @@ if(!ready){
  return;
 }
 
-/* CAMERA TOUCH */
+/* CAMERA TOUCH CONTROLS */
+
 const canvas=renderer.domElement;
 const pointers=new Map();
 
-let oldX=0,oldY=0,oldDistance=0;
+let oldX=0;
+let oldY=0;
+let oldDistance=0;
 
 function distance(){
+
  const p=[...pointers.values()];
+
  if(p.length<2)return 0;
- return Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
+
+ return Math.hypot(
+  p[0].x-p[1].x,
+  p[0].y-p[1].y
+ );
 }
 
 canvas.addEventListener("pointerdown",e=>{
+
  e.preventDefault();
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+
+ pointers.set(e.pointerId,{
+  x:e.clientX,
+  y:e.clientY
+ });
+
  if(pointers.size===1){
-  oldX=e.clientX;oldY=e.clientY;
+  oldX=e.clientX;
+  oldY=e.clientY;
  }
- if(pointers.size===2)oldDistance=distance();
+
+ if(pointers.size===2){
+  oldDistance=distance();
+ }
 });
 
 canvas.addEventListener("pointermove",e=>{
+
  if(!pointers.has(e.pointerId))return;
+
  e.preventDefault();
 
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ pointers.set(e.pointerId,{
+  x:e.clientX,
+  y:e.clientY
+ });
 
  if(pointers.size===1){
+
   theta-=(e.clientX-oldX)*0.005;
   phi+=(e.clientY-oldY)*0.004;
-  oldX=e.clientX;oldY=e.clientY;
+
+  oldX=e.clientX;
+  oldY=e.clientY;
+
   updateCamera();
+
  }else if(pointers.size===2){
+
   const d=distance();
+
   radius-=(d-oldDistance)*0.07;
   oldDistance=d;
+
   updateCamera();
  }
 });
 
 function pointerEnd(e){
+
  pointers.delete(e.pointerId);
+
  if(pointers.size===1){
+
   const p=[...pointers.values()][0];
-  oldX=p.x;oldY=p.y;
+
+  oldX=p.x;
+  oldY=p.y;
  }
 }
 
@@ -219,62 +300,120 @@ canvas.addEventListener("pointerup",pointerEnd);
 canvas.addEventListener("pointercancel",pointerEnd);
 
 /* RESIZE */
+
 function resize(){
- camera.aspect=window.innerWidth/window.innerHeight;
+
+ camera.aspect=
+  window.innerWidth/window.innerHeight;
+
  camera.updateProjectionMatrix();
- renderer.setSize(window.innerWidth,window.innerHeight);
+
+ renderer.setSize(
+  window.innerWidth,
+  window.innerHeight
+ );
 }
 
 window.addEventListener("resize",resize);
-window.addEventListener("orientationchange",resize);
 
-/* START */
+window.addEventListener(
+ "orientationchange",
+ resize
+);
+
+/* START GAME */
+
 startButton.addEventListener("click",async()=>{
+
  try{
+
   if(document.documentElement.requestFullscreen){
    await document.documentElement.requestFullscreen();
   }
+
  }catch(e){}
 
  try{
-  if(screen.orientation && screen.orientation.lock){
+
+  if(
+   screen.orientation &&
+   screen.orientation.lock
+  ){
    await screen.orientation.lock("landscape");
   }
+
  }catch(e){}
 
  resize();
+
  startScreen.style.display="none";
 });
 
-/* 30 FPS ANIMATION LIMIT */
+/* PERFORMANCE CONTROL */
+
+const FPS_LIMIT=30;
+const FRAME_INTERVAL=1000/FPS_LIMIT;
+
 let lastFrame=0;
-const frameInterval=1000/30;
+let skyTimer=0;
+
+const SKY_UPDATE_INTERVAL=0.10;
+
 const clock=new T.Clock();
 
+/* MAIN ANIMATION */
+
 function animate(time){
+
  requestAnimationFrame(animate);
 
- if(time-lastFrame<frameInterval)return;
+ if(time-lastFrame<FRAME_INTERVAL)return;
+
  lastFrame=time;
 
- const delta=Math.min(clock.getDelta(),0.05);
+ const delta=Math.min(
+  clock.getDelta(),
+  0.05
+ );
 
- window.LittleWorld.World.update(delta);
+ /*
+   SKY UPDATE SLOWER
+   Rendering 30 FPS rahegi.
+   Sky update 10 FPS par hoga.
+ */
+
+ skyTimer+=delta;
+
+ if(skyTimer>=SKY_UPDATE_INTERVAL){
+
+  window.LittleWorld.World.update(skyTimer);
+
+  skyTimer=0;
+ }
+
+ /* RENDER */
+
  renderer.render(scene,camera);
 }
 
+/* INITIALIZE */
+
 updateCamera();
+
 requestAnimationFrame(animate);
 
 loading.style.display="none";
 startScreen.style.display="flex";
 
 }catch(e){
+
  errorMessage("Game error: "+e.message);
+
 }
 
 })();
 </script>
+
 </body>
  </html>
  
