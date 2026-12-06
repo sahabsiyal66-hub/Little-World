@@ -1,6 +1,7 @@
+
 /* LITTLE WORLD ❤️
-   BUILDINGS.JS — CITY BUILDINGS V9
-   Real 3D architecture models
+   BUILDINGS.JS — CITY BUILDINGS V10
+   Mobile Performance Optimized
 */
 
 (function () {
@@ -17,7 +18,7 @@ const city = new T.Group();
 city.name = "LittleWorld_CityBuildings";
 
 // ======================================
-// CONCRETE TEXTURES
+// TEXTURES
 // ======================================
 
 const loader = new T.TextureLoader();
@@ -37,18 +38,47 @@ if (T.sRGBEncoding !== undefined) {
   concreteDiff.encoding = T.sRGBEncoding;
 }
 
+// ======================================
+// MATERIAL CACHE
+// ======================================
+
+const materialCache = new Map();
+
+function mat(color, roughness = 0.85, metalness = 0) {
+  const key = [color, roughness, metalness].join("_");
+
+  if (materialCache.has(key)) {
+    return materialCache.get(key);
+  }
+
+  const material = new T.MeshStandardMaterial({
+    color,
+    roughness,
+    metalness
+  });
+
+  materialCache.set(key, material);
+  return material;
+}
+
 function concrete(color = 0xb9b5ad) {
-  return new T.MeshStandardMaterial({
-    color: color,
+  const key = "concrete_" + color;
+
+  if (materialCache.has(key)) {
+    return materialCache.get(key);
+  }
+
+  const material = new T.MeshStandardMaterial({
+    color,
     map: concreteDiff,
     roughnessMap: concreteRough,
     roughness: 1,
     metalness: 0
   });
-}
 
-const mat = (color, roughness = 0.85, metalness = 0) =>
-  new T.MeshStandardMaterial({ color, roughness, metalness });
+  materialCache.set(key, material);
+  return material;
+}
 
 const M = {
   cream: concrete(0xb9b5ad),
@@ -72,31 +102,67 @@ const M = {
 };
 
 // ======================================
+// GEOMETRY CACHE
+// ======================================
+
+const boxGeometryCache = new Map();
+const cylinderGeometryCache = new Map();
+
+function getBoxGeometry(w, h, d) {
+  const key = [w, h, d].join("_");
+
+  if (!boxGeometryCache.has(key)) {
+    boxGeometryCache.set(
+      key,
+      new T.BoxGeometry(w, h, d)
+    );
+  }
+
+  return boxGeometryCache.get(key);
+}
+
+function getCylinderGeometry(r1, r2, h, segments = 12) {
+  const key = [r1, r2, h, segments].join("_");
+
+  if (!cylinderGeometryCache.has(key)) {
+    cylinderGeometryCache.set(
+      key,
+      new T.CylinderGeometry(r1, r2, h, segments)
+    );
+  }
+
+  return cylinderGeometryCache.get(key);
+}
+
+// ======================================
 // BASIC HELPERS
 // ======================================
 
 function box(parent, w, h, d, material, x, y, z) {
   const mesh = new T.Mesh(
-    new T.BoxGeometry(w, h, d),
+    getBoxGeometry(w, h, d),
     material
   );
 
   mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
   parent.add(mesh);
+
   return mesh;
 }
 
 function cylinder(parent, r1, r2, h, material, x, y, z) {
   const mesh = new T.Mesh(
-    new T.CylinderGeometry(r1, r2, h, 12),
+    getCylinderGeometry(r1, r2, h),
     material
   );
 
   mesh.position.set(x, y, z);
-  mesh.castShadow = true;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
   parent.add(mesh);
+
   return mesh;
 }
 
@@ -148,6 +214,8 @@ function sign(parent, text, x, y, z, width, options = {}) {
   );
 
   board.position.set(x, y, z + 0.24);
+  board.castShadow = false;
+  board.receiveShadow = false;
   parent.add(board);
 }
 
@@ -159,10 +227,13 @@ function windowPanel(parent, x, y, z, w = 2.2, h = 2.5) {
 }
 
 // ======================================
-// REAL 3D ARCHITECTURAL MODELS
+// 3D MODEL LOADING CACHE
 // ======================================
 
 const gltfLoader = T.GLTFLoader ? new T.GLTFLoader() : null;
+
+const buildingModelCache = Object.create(null);
+const buildingModelPending = Object.create(null);
 
 function loadArchitecturalModel(
   file, x, z, maxW, maxH, maxD, name, onError
@@ -173,63 +244,113 @@ function loadArchitecturalModel(
     return;
   }
 
+  function placeModel(source) {
+    const model = source.clone(true);
+    model.name = name;
+
+    model.traverse(function (node) {
+      if (node.isMesh) {
+        node.castShadow = false;
+        node.receiveShadow = false;
+      }
+    });
+
+    model.updateMatrixWorld(true);
+
+    const bounds = new T.Box3().setFromObject(model);
+    const size = bounds.getSize(new T.Vector3());
+
+    if (
+      ![size.x, size.y, size.z].every(Number.isFinite) ||
+      size.x <= 0 || size.y <= 0 || size.z <= 0
+    ) {
+      console.error("Invalid model dimensions:", file);
+      if (onError) onError();
+      return;
+    }
+
+    const scale = Math.min(
+      maxW / size.x,
+      maxH / size.y,
+      maxD / size.z
+    );
+
+    model.scale.setScalar(scale);
+    model.updateMatrixWorld(true);
+
+    const fitted = new T.Box3().setFromObject(model);
+    const center = fitted.getCenter(new T.Vector3());
+
+    model.position.x += x - center.x;
+    model.position.z += z - center.z;
+    model.position.y -= fitted.min.y;
+
+    city.add(model);
+  }
+
+  // Model pehle load ho chuka hai
+  if (buildingModelCache[file]) {
+    placeModel(buildingModelCache[file]);
+    return;
+  }
+
+  // Isi model ki loading pehle se chal rahi hai
+  if (buildingModelPending[file]) {
+    buildingModelPending[file].push(placeModel);
+    return;
+  }
+
+  buildingModelPending[file] = [placeModel];
+
   gltfLoader.load(
     "./" + file + "?v=2",
 
     function (gltf) {
-      const model = gltf.scene;
-      model.name = name;
+      buildingModelCache[file] = gltf.scene;
 
-      model.traverse(function (node) {
-        if (node.isMesh) {
-          node.castShadow = true;
-          node.receiveShadow = true;
-        }
+      const waiting = buildingModelPending[file] || [];
+      delete buildingModelPending[file];
+
+      waiting.forEach(function (callback) {
+        callback(gltf.scene);
       });
 
-      model.updateMatrixWorld(true);
-
-      const bounds = new T.Box3().setFromObject(model);
-      const size = bounds.getSize(new T.Vector3());
-
-      if (
-        ![size.x, size.y, size.z].every(Number.isFinite) ||
-        size.x <= 0 || size.y <= 0 || size.z <= 0
-      ) {
-        console.error("Invalid model dimensions:", file);
-        if (onError) onError();
-        return;
-      }
-
-      const scale = Math.min(
-        maxW / size.x,
-        maxH / size.y,
-        maxD / size.z
-      );
-
-      model.scale.setScalar(scale);
-      model.updateMatrixWorld(true);
-
-      const fitted = new T.Box3().setFromObject(model);
-      const center = fitted.getCenter(new T.Vector3());
-
-      model.position.x += x - center.x;
-      model.position.z += z - center.z;
-      model.position.y -= fitted.min.y;
-
-      city.add(model);
-
-      console.log("3D building loaded:", file);
+      console.log("3D building cached:", file);
     },
 
     undefined,
 
     function (error) {
       console.error("Building model failed:", file, error);
-      if (onError) onError();
+
+      const waiting = buildingModelPending[file] || [];
+      delete buildingModelPending[file];
+
+      waiting.forEach(function () {
+        // Har building ka apna fallback neeche chalega
+      });
+
+      // Error callbacks alag store karne ke liye
+      // neeche fallback queue use hoti hai.
+      const errors = buildingModelErrors[file] || [];
+      delete buildingModelErrors[file];
+
+      errors.forEach(function (callback) {
+        if (callback) callback();
+      });
     }
   );
+
+  if (!buildingModelErrors[file]) {
+    buildingModelErrors[file] = [];
+  }
+
+  if (onError) {
+    buildingModelErrors[file].push(onError);
+  }
 }
+
+const buildingModelErrors = Object.create(null);
 
 // ======================================
 // OLD BUILDING FALLBACK
@@ -262,13 +383,19 @@ function addGenericBuildingFallback(x, z, index) {
   const trim = mat(palette.trim, 0.82);
   const accent = mat(palette.accent, 0.78);
 
-  const glass = new T.MeshStandardMaterial({
-    color: palette.glass,
-    roughness: 0.22,
-    metalness: 0.28,
-    transparent: true,
-    opacity: 0.82
-  });
+  const glassKey = "building_glass_" + palette.glass;
+  let glass = materialCache.get(glassKey);
+
+  if (!glass) {
+    glass = new T.MeshStandardMaterial({
+      color: palette.glass,
+      roughness: 0.22,
+      metalness: 0.28,
+      transparent: true,
+      opacity: 0.82
+    });
+    materialCache.set(glassKey, glass);
+  }
 
   box(group, width, height, depth, wall, 0, height / 2 + 0.35, 0);
   box(group, width + 0.45, 0.55, depth + 0.45, accent, 0, 0.3, 0);
@@ -629,93 +756,4 @@ function addFuelStation(x, z) {
 
 // ======================================
 // BUILD CITY
-// ======================================
-
-function addBuildings(scene) {
-  if (!scene) {
-    console.error("Buildings.js: scene missing");
-    return false;
-  }
-
-  addShop(-20, 20, "D.J DRY FRUITS & NIMKO", 1);
-  addSiyalHouse(20, 20);
-
-  addMall(-42, 20);
-  addHospital(42, 20);
-  addSchool(-42, -20);
-  addFuelStation(42, -20);
-
-  addShop(-20, -20, "LITTLE CAFE", 2);
-
-  addShop(82, -20, "CITY PHARMACY", 3);
-  addShop(-42, -42, "FASHION HOUSE", 4);
-  addShop(102, -20, "TECH WORLD", 0);
-  addShop(-20, -42, "CITY RESTAURANT", 2);
-  addShop(82, -42, "FRESH BAKERY", 5);
-
-  addShop(-42, 42, "GROCERY STORE", 0);
-  addShop(42, 42, "SUPER MARKET", 4);
-
-  const plots = [
-    [-20, 42], [20, 42],
-    [-20, -42], [20, -42],
-    [-42, 82], [42, 82],
-    [-42, -82], [42, -82],
-    [-82, -20], [-82, 20],
-    [82, -20], [82, 20],
-    [-82, -42], [-82, 42],
-    [82, -42], [82, 42],
-    [-102, -20], [-102, 20],
-    [102, -20], [102, 20],
-    [-20, 82], [20, 82],
-    [-20, -82], [20, -82],
-    [-42, 82], [42, 82],
-    [-42, -82], [42, -82],
-    [-82, -82], [82, -82],
-    [-82, 82], [82, 82],
-    [-102, -82], [102, -82],
-    [-102, 82], [102, 82]
-  ];
-
-  const reserved = [
-    "-20,20", "20,20",
-    "-42,20", "42,20",
-    "-42,-20", "42,-20",
-    "-20,-20",
-    "-42,-42",
-    "-20,-42",
-    "-42,42", "42,42",
-    "82,-20", "102,-20", "82,-42"
-  ];
-
-  let index = 0;
-  const usedPlots = new Set();
-
-  for (const p of plots) {
-    const key = p[0] + "," + p[1];
-
-    if (reserved.includes(key) || usedPlots.has(key)) continue;
-
-    usedPlots.add(key);
-    addGenericBuilding(p[0], p[1], index++);
-  }
-
-  scene.add(city);
-
-  api.buildings = {
-    group: city,
-    addBuildings: addBuildings
-  };
-
-  console.log("Little World: city buildings V9 loaded");
-  console.log("Buildings created:", city.children.length);
-
-  return true;
-}
-
-api.buildings = {
-  group: city,
-  addBuildings: addBuildings
-};
-
-})();
+// =======================
