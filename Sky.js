@@ -1,8 +1,7 @@
 
 /* LITTLE WORLD ❤️
-   SKY.JS V12 — SUN CAMERA VISIBILITY FIX
+   SKY.JS V13 — MOBILE PERFORMANCE
    Three.js r128 compatible
-   Atmospheric Sky • Sun • Moon • Stars • Clouds
 */
 
 (function () {
@@ -23,13 +22,19 @@ sky.name = "LittleWorld_Sky";
 const clouds = [];
 const cloudMaterials = [];
 
+const sharedCloudMaterial = new T.MeshStandardMaterial({
+  color: 0xffffff,
+  roughness: 1,
+  metalness: 0
+});
+
+cloudMaterials.push(sharedCloudMaterial);
+
 let dayTime = 0.25;
 const DAY_DURATION = 600;
 
 const sunPosition = new T.Vector3();
 const skyUp = new T.Vector3(0, 1, 0);
-
-/* SKY SHADER UNIFORMS */
 
 const skyUniforms = {
   sunPosition: { value: sunPosition.clone() },
@@ -39,8 +44,6 @@ const skyUniforms = {
   mieDirectionalG: { value: 0.8 },
   up: { value: skyUp.clone() }
 };
-
-/* VERTEX SHADER */
 
 const vertexShader = `
 uniform vec3 sunPosition;
@@ -53,24 +56,16 @@ varying vec3 vWorldPosition;
 varying vec3 vSunDirection;
 
 void main() {
-
-  vec4 worldPosition =
-    modelMatrix * vec4(position, 1.0);
-
+  vec4 worldPosition = modelMatrix * vec4(position, 1.0);
   vWorldPosition = worldPosition.xyz;
 
-  gl_Position =
-    projectionMatrix *
-    modelViewMatrix *
-    vec4(position, 1.0);
+  gl_Position = projectionMatrix *
+    modelViewMatrix * vec4(position, 1.0);
 
   gl_Position.z = gl_Position.w;
-
   vSunDirection = normalize(sunPosition);
 }
 `;
-
-/* FRAGMENT SHADER */
 
 const fragmentShader = `
 uniform vec3 sunPosition;
@@ -87,90 +82,41 @@ const float PI = 3.141592653589793;
 
 float rayleighPhase(float cosTheta) {
   return 0.05968310365946075 *
-         (1.0 + cosTheta * cosTheta);
+    (1.0 + cosTheta * cosTheta);
 }
 
 float hgPhase(float cosTheta, float g) {
-
   float g2 = g * g;
-
-  float d =
-    1.0 - 2.0 * g * cosTheta + g2;
+  float d = 1.0 - 2.0 * g * cosTheta + g2;
 
   return 0.07957747154594767 *
-         (1.0 - g2) /
-         pow(max(d, 0.0001), 1.5);
+    (1.0 - g2) / pow(max(d, 0.0001), 1.5);
 }
 
 void main() {
-
   vec3 direction = normalize(vWorldPosition);
 
-  float sunHeight = dot(
-    normalize(sunPosition),
-    up
-  );
+  float sunHeight = dot(normalize(sunPosition), up);
 
-  float daylight = smoothstep(
-    -0.12,
-    0.20,
-    sunHeight
-  );
+  float daylight = smoothstep(-0.12, 0.20, sunHeight);
 
-  vec3 dayTop =
-    vec3(0.12, 0.38, 0.72);
+  vec3 dayTop = vec3(0.12, 0.38, 0.72);
+  vec3 dayHorizon = vec3(0.68, 0.82, 0.94);
+  vec3 sunsetTop = vec3(0.20, 0.27, 0.46);
+  vec3 sunsetHorizon = vec3(0.95, 0.48, 0.23);
+  vec3 nightTop = vec3(0.008, 0.018, 0.055);
+  vec3 nightHorizon = vec3(0.025, 0.045, 0.085);
 
-  vec3 dayHorizon =
-    vec3(0.68, 0.82, 0.94);
+  float horizon = smoothstep(-0.08, 0.65, direction.y);
 
-  vec3 sunsetTop =
-    vec3(0.20, 0.27, 0.46);
-
-  vec3 sunsetHorizon =
-    vec3(0.95, 0.48, 0.23);
-
-  vec3 nightTop =
-    vec3(0.008, 0.018, 0.055);
-
-  vec3 nightHorizon =
-    vec3(0.025, 0.045, 0.085);
-
-  float horizon = smoothstep(
-    -0.08,
-    0.65,
-    direction.y
-  );
-
-  vec3 dayColor = mix(
-    dayHorizon,
-    dayTop,
-    horizon
-  );
-
-  vec3 sunsetColor = mix(
-    sunsetHorizon,
-    sunsetTop,
-    horizon
-  );
-
-  vec3 nightColor = mix(
-    nightHorizon,
-    nightTop,
-    horizon
-  );
+  vec3 dayColor = mix(dayHorizon, dayTop, horizon);
+  vec3 sunsetColor = mix(sunsetHorizon, sunsetTop, horizon);
+  vec3 nightColor = mix(nightHorizon, nightTop, horizon);
 
   float sunsetAmount = 1.0 -
-    smoothstep(
-      0.15,
-      0.65,
-      abs(sunHeight)
-    );
+    smoothstep(0.15, 0.65, abs(sunHeight));
 
-  vec3 skyColor = mix(
-    nightColor,
-    dayColor,
-    daylight
-  );
+  vec3 skyColor = mix(nightColor, dayColor, daylight);
 
   skyColor = mix(
     skyColor,
@@ -178,71 +124,37 @@ void main() {
     sunsetAmount * daylight * 0.75
   );
 
-  float sunDot = dot(
-    direction,
-    normalize(sunPosition)
-  );
+  float sunDot = dot(direction, normalize(sunPosition));
 
-  float rayleighValue =
-    rayleighPhase(sunDot);
-
-  float mieValue =
-    hgPhase(sunDot, mieDirectionalG);
+  float rayleighValue = rayleighPhase(sunDot);
+  float mieValue = hgPhase(sunDot, mieDirectionalG);
 
   float atmosphere = exp(
     -max(0.0, 1.0 - direction.y) *
     (0.8 + turbidity * 0.025)
   );
 
-  skyColor +=
-    vec3(0.10, 0.17, 0.25) *
-    rayleighValue *
-    atmosphere *
-    daylight;
+  skyColor += vec3(0.10, 0.17, 0.25) *
+    rayleighValue * atmosphere * daylight;
 
-  skyColor +=
-    vec3(0.16, 0.09, 0.035) *
-    mieValue *
-    atmosphere *
-    daylight *
-    0.10;
+  skyColor += vec3(0.16, 0.09, 0.035) *
+    mieValue * atmosphere * daylight * 0.10;
 
-  /* SUN VISIBILITY */
+  float sunVisible = smoothstep(-0.08, 0.08, sunHeight);
 
-  float sunVisible = smoothstep(
-    -0.08,
-    0.08,
-    sunHeight
-  );
+  float sunDisc = smoothstep(0.99935, 0.99975, sunDot);
 
-  float sunDisc = smoothstep(
-    0.99935,
-    0.99975,
-    sunDot
-  );
+  float sunGlow = pow(max(0.0, sunDot), 32.0);
 
-  float sunGlow = pow(
-    max(0.0, sunDot),
-    32.0
-  );
+  skyColor += vec3(1.0, 0.78, 0.43) *
+    sunDisc * sunVisible * 2.0;
 
-  skyColor +=
-    vec3(1.0, 0.78, 0.43) *
-    sunDisc *
-    sunVisible *
-    2.0;
-
-  skyColor +=
-    vec3(1.0, 0.48, 0.18) *
-    sunGlow *
-    sunVisible *
-    0.18;
+  skyColor += vec3(1.0, 0.48, 0.18) *
+    sunGlow * sunVisible * 0.18;
 
   gl_FragColor = vec4(skyColor, 1.0);
 }
 `;
-
-/* SKY MATERIAL */
 
 const skyMaterial = new T.ShaderMaterial({
   uniforms: skyUniforms,
@@ -263,42 +175,26 @@ const skyDome = new T.Mesh(
 skyDome.name = "AtmosphericSky";
 skyDome.scale.setScalar(900);
 skyDome.renderOrder = -1000;
-
 sky.add(skyDome);
 
-/* CLOUDS */
+/* LIGHTWEIGHT CLOUDS */
 
 function createCloud(x, y, z, scale) {
-
   const group = new T.Group();
 
   const parts = [
-    [-5, 0, 0, 5],
-    [0, 2, 0, 6],
-    [5, 0, 0, 4],
-    [-1, -1, 2, 4],
-    [3, -1, -2, 3]
+    [-3, 0, 0, 5],
+    [2, 1, 0, 5]
   ];
 
   parts.forEach(p => {
-
-    const material =
-      new T.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 1,
-        metalness: 0
-      });
-
-    cloudMaterials.push(material);
-
     const mesh = new T.Mesh(
-      new T.SphereGeometry(p[3], 12, 10),
-      material
+      new T.SphereGeometry(p[3], 8, 6),
+      sharedCloudMaterial
     );
 
     mesh.position.set(p[0], p[1], p[2]);
     mesh.scale.y = 0.48;
-
     group.add(mesh);
   });
 
@@ -315,13 +211,7 @@ function createCloud(x, y, z, scale) {
   [20, 100, -190, 1.4],
   [130, 120, -220, 1.5],
   [190, 85, -100, 1.1],
-  [-190, 75, -70, 1.2],
-  [-120, 130, 50, 1.4],
-  [0, 115, 100, 1.2],
-  [120, 95, 80, 1.4],
-  [190, 120, 160, 1.3],
-  [-40, 140, 190, 1.5],
-  [70, 80, -300, 1.1]
+  [-190, 75, -70, 1.2]
 ].forEach(p => createCloud(...p));
 
 /* MOON */
@@ -334,41 +224,32 @@ const moonMaterial = new T.MeshBasicMaterial({
 });
 
 const moon = new T.Mesh(
-  new T.SphereGeometry(9, 32, 24),
+  new T.SphereGeometry(9, 16, 12),
   moonMaterial
 );
 
 moon.name = "Moon";
 sky.add(moon);
 
-/* STARS */
+/* STARS — REDUCED */
 
 const starGeometry = new T.BufferGeometry();
 const starPositions = [];
 
-for (let i = 0; i < 450; i++) {
-
+for (let i = 0; i < 180; i++) {
   const theta = Math.random() * Math.PI * 2;
   const phi = Math.random() * Math.PI;
 
-  const x =
-    300 * Math.sin(phi) * Math.cos(theta);
-
-  const y =
-    300 * Math.cos(phi);
-
-  const z =
-    300 * Math.sin(phi) * Math.sin(theta);
+  const x = 300 * Math.sin(phi) * Math.cos(theta);
+  const y = 300 * Math.cos(phi);
+  const z = 300 * Math.sin(phi) * Math.sin(theta);
 
   starPositions.push(x, y, z);
 }
 
 starGeometry.setAttribute(
   "position",
-  new T.Float32BufferAttribute(
-    starPositions,
-    3
-  )
+  new T.Float32BufferAttribute(starPositions, 3)
 );
 
 const starMaterial = new T.PointsMaterial({
@@ -381,11 +262,7 @@ const starMaterial = new T.PointsMaterial({
   depthWrite: false
 });
 
-const starPoints = new T.Points(
-  starGeometry,
-  starMaterial
-);
-
+const starPoints = new T.Points(starGeometry, starMaterial);
 sky.add(starPoints);
 
 /* LIGHTING */
@@ -396,120 +273,68 @@ const skyLight = new T.HemisphereLight(
   1.15
 );
 
-const sunLight = new T.DirectionalLight(
-  0xffe1ad,
-  1.65
-);
-
+const sunLight = new T.DirectionalLight(0xffe1ad, 1.65);
 sunLight.position.set(-30, 180, -220);
 sunLight.castShadow = false;
 
-const moonLight = new T.DirectionalLight(
-  0x9bbcff,
-  0.15
-);
-
+const moonLight = new T.DirectionalLight(0x9bbcff, 0.15);
 moonLight.position.set(0, -100, 100);
 moonLight.castShadow = false;
 
-/* DAY / NIGHT */
+/* DAY AND NIGHT */
 
 let sceneFog = null;
 
 function updateDayNight() {
-
   const angle = dayTime * Math.PI * 2;
 
-  const daylight = Math.max(
-    0,
-    Math.sin(angle)
-  );
-
+  const daylight = Math.max(0, Math.sin(angle));
   const night = 1 - daylight;
 
   const sunX = Math.cos(angle) * 220;
-
-  /* CAMERA VISIBILITY CORRECTION */
-
   const sunY = Math.sin(angle) * 35;
-
   const sunZ = -220;
 
-  sunPosition.set(
-    sunX,
-    sunY,
-    sunZ
-  );
-
-  skyUniforms.sunPosition.value.copy(
-    sunPosition
-  );
+  sunPosition.set(sunX, sunY, sunZ);
+  skyUniforms.sunPosition.value.copy(sunPosition);
 
   sunLight.position.copy(sunPosition);
-
-  sunLight.intensity =
-    0.05 + daylight * 1.65;
-
+  sunLight.intensity = 0.05 + daylight * 1.65;
   sunLight.visible = daylight > 0.01;
 
-  /* MOON */
-
-  moon.position.set(
-    -sunX,
-    -sunY,
-    220
-  );
-
+  moon.position.set(-sunX, -sunY, 220);
   moon.visible = night > 0.45;
 
   moonLight.position.copy(moon.position);
-
   moonLight.intensity = night * 0.24;
   moonLight.visible = night > 0.2;
 
-  /* SKY LIGHT */
-
-  skyLight.intensity =
-    0.55 + daylight * 0.85;
-
-  /* STARS */
+  skyLight.intensity = 0.55 + daylight * 0.85;
 
   starMaterial.opacity = Math.max(
     0,
     (night - 0.25) * 0.9
   );
 
-  /* CLOUD LIGHT */
+  const brightness = 0.35 + daylight * 0.65;
 
-  cloudMaterials.forEach(material => {
-
-    const brightness =
-      0.35 + daylight * 0.65;
-
-    material.color.setRGB(
-      brightness,
-      brightness,
-      Math.min(1, brightness + 0.05)
-    );
-  });
-
-  /* FOG */
+  sharedCloudMaterial.color.setRGB(
+    brightness,
+    brightness,
+    Math.min(1, brightness + 0.05)
+  );
 
   if (sceneFog) {
-
     const fogDay = new T.Color(0x9bbbd2);
     const fogNight = new T.Color(0x101c30);
 
-    sceneFog.color.copy(
-      fogNight.lerp(fogDay, daylight)
-    );
+    sceneFog.color.copy(fogNight.lerp(fogDay, daylight));
   }
 }
 
 /* ADD SKY */
 
 function addSky(scene) {
-
   if (!scene || !scene.isScene) {
     console.error("Sky.js: Valid scene required");
     return;
@@ -532,14 +357,12 @@ function addSky(scene) {
   }
 
   sceneFog = scene.fog || null;
-
   updateDayNight();
 }
 
 /* ANIMATION */
 
 function updateSky(delta) {
-
   if (!Number.isFinite(delta)) return;
 
   dayTime += delta / DAY_DURATION;
@@ -549,9 +372,7 @@ function updateSky(delta) {
   }
 
   clouds.forEach((cloud, i) => {
-
-    cloud.position.x +=
-      delta * (1.5 + (i % 3) * 0.35);
+    cloud.position.x += delta * (1.5 + (i % 3) * 0.35);
 
     if (cloud.position.x > 250) {
       cloud.position.x = -250;
@@ -571,9 +392,7 @@ window.LittleWorld.moonLight = moonLight;
 window.LittleWorld.addSky = addSky;
 window.LittleWorld.updateSky = updateSky;
 
-console.log(
-  "Little World: Sky V12 — Camera Visibility Fix loaded ❤️"
-);
+console.log("Little World: Sky V13 Mobile Performance loaded ❤️");
 
 })();
-   
+ 
