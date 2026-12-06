@@ -1,9 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   GROUND.JS V9
-   NATURAL REALISTIC CITY GRASS
-   MOBILE PERFORMANCE OPTIMIZED
-   Three.js r128 compatible
+   GROUND.JS V10
+   LUSH NATURAL GREEN CITY GROUND
+   THREE.JS R128 + MOBILE OPTIMIZED
 */
 
 (function () {
@@ -21,60 +20,57 @@ const api = window.LittleWorld = window.LittleWorld || {};
 const ground = new T.Group();
 ground.name = "LittleWorld_City_Grass";
 
-// Natural fallback color
+// Rich natural green fallback
 const grassMaterial = new T.MeshStandardMaterial({
-  color: 0x789b62,
+  color: 0x527d3d,
   roughness: 1,
   metalness: 0,
   emissive: 0x000000,
   emissiveIntensity: 0
 });
 
-// Load existing original 2K grass texture
 const loader = new T.TextureLoader();
 
-const texture = loader.load(
-  "./realistic_grass_2k.jpg?v=3",
+loader.load(
+  "./realistic_grass_2k.jpg?v=4",
 
-  function (t) {
-    t.wrapS = T.RepeatWrapping;
-    t.wrapT = T.RepeatWrapping;
+  function (texture) {
+    texture.wrapS = T.RepeatWrapping;
+    texture.wrapT = T.RepeatWrapping;
 
-    // Balanced repetition to avoid noisy appearance
-    t.repeat.set(12, 12);
-
-    // Mobile-friendly texture filtering
-    t.anisotropy = 1;
-    t.magFilter = T.LinearFilter;
-    t.minFilter = T.LinearMipmapLinearFilter;
-    t.generateMipmaps = true;
+    texture.repeat.set(12, 12);
+    texture.anisotropy = 1;
+    texture.magFilter = T.LinearFilter;
+    texture.minFilter = T.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
 
     if (T.sRGBEncoding !== undefined) {
-      t.encoding = T.sRGBEncoding;
+      texture.encoding = T.sRGBEncoding;
     }
 
-    t.needsUpdate = true;
+    texture.needsUpdate = true;
 
-    grassMaterial.map = t;
-    grassMaterial.color.set(0xffffff);
+    grassMaterial.map = texture;
+
+    // Natural green tint
+    grassMaterial.color.set(0x8cae68);
     grassMaterial.needsUpdate = true;
 
-    console.log("Little World: 2K grass texture loaded ❤️");
+    console.log("Little World: Natural green grass loaded ❤️");
   },
 
   undefined,
 
   function () {
-    // Keep natural green fallback if texture fails
     grassMaterial.map = null;
-    grassMaterial.color.set(0x789b62);
+    grassMaterial.color.set(0x527d3d);
     grassMaterial.needsUpdate = true;
 
-    console.warn("Grass texture unavailable — fallback enabled");
+    console.warn("Grass texture unavailable — green fallback active");
   }
 );
 
-// Same ground dimensions as previous version
+// Large continuous city ground
 const cityGrass = new T.Mesh(
   new T.PlaneGeometry(440, 440),
   grassMaterial
@@ -84,14 +80,10 @@ cityGrass.name = "Citywide_Grass";
 cityGrass.rotation.x = -Math.PI / 2;
 cityGrass.position.set(0, -0.47, 0);
 
-// No extra shadow cost
 cityGrass.castShadow = false;
 cityGrass.receiveShadow = false;
 
 ground.add(cityGrass);
-
-// Park intentionally removed
-// No extra grass objects, stones or plants
 
 api.ground = ground;
 
@@ -108,7 +100,7 @@ api.addGround = function (scene) {
   return true;
 };
 
-console.log("Little World Ground V9 ready ❤️");
+console.log("Little World Ground V10 ready ❤️");
 
 })();
-   
+ 
