@@ -1,9 +1,6 @@
 /* LITTLE WORLD ❤️
-   BUILDINGS.JS — CITY BUILDINGS V8
-   Three.js r128 compatible
-   Realistic Concrete Floor Worn 001
-   Dark natural concrete + roughness map
-   Original city layout preserved
+   BUILDINGS.JS — CITY BUILDINGS V9
+   Real 3D architecture models
 */
 
 (function () {
@@ -25,13 +22,8 @@ city.name = "LittleWorld_CityBuildings";
 
 const loader = new T.TextureLoader();
 
-const concreteDiff = loader.load(
-  "./concrete_floor_worn_001_diff_2k.jpg?v=1"
-);
-
-const concreteRough = loader.load(
-  "./concrete_floor_worn_001_rough_2k.jpg?v=1"
-);
+const concreteDiff = loader.load("./concrete_floor_worn_001_diff_2k.jpg?v=1");
+const concreteRough = loader.load("./concrete_floor_worn_001_rough_2k.jpg?v=1");
 
 concreteDiff.wrapS = T.RepeatWrapping;
 concreteDiff.wrapT = T.RepeatWrapping;
@@ -45,19 +37,14 @@ if (T.sRGBEncoding !== undefined) {
   concreteDiff.encoding = T.sRGBEncoding;
 }
 
-const concreteMaterials = [];
-
 function concrete(color = 0xb9b5ad) {
-  const material = new T.MeshStandardMaterial({
+  return new T.MeshStandardMaterial({
     color: color,
     map: concreteDiff,
     roughnessMap: concreteRough,
     roughness: 1,
     metalness: 0
   });
-
-  concreteMaterials.push(material);
-  return material;
 }
 
 const mat = (color, roughness = 0.85, metalness = 0) =>
@@ -85,7 +72,7 @@ const M = {
 };
 
 // ======================================
-// BASIC OBJECT HELPERS
+// BASIC HELPERS
 // ======================================
 
 function box(parent, w, h, d, material, x, y, z) {
@@ -114,7 +101,7 @@ function cylinder(parent, r1, r2, h, material, x, y, z) {
 }
 
 // ======================================
-// SHOP AND BUILDING SIGNS
+// SIGNS
 // ======================================
 
 function makeTextTexture(text, options = {}) {
@@ -123,6 +110,7 @@ function makeTextTexture(text, options = {}) {
   canvas.height = 256;
 
   const ctx = canvas.getContext("2d");
+
   ctx.fillStyle = options.background || "#242a30";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -135,17 +123,10 @@ function makeTextTexture(text, options = {}) {
   ctx.fillStyle = options.color || "#ffffff";
   ctx.font = "bold 76px Arial";
 
-  let label = text;
+  if (text.length > 19) ctx.font = "bold 54px Arial";
+  if (text.length > 25) ctx.font = "bold 43px Arial";
 
-  if (label.length > 19) {
-    ctx.font = "bold 54px Arial";
-  }
-
-  if (label.length > 25) {
-    ctx.font = "bold 43px Arial";
-  }
-
-  ctx.fillText(label, 512, 128, 950);
+  ctx.fillText(text, 512, 128, 950);
 
   const texture = new T.CanvasTexture(canvas);
 
@@ -157,14 +138,7 @@ function makeTextTexture(text, options = {}) {
 }
 
 function sign(parent, text, x, y, z, width, options = {}) {
-  box(
-    parent,
-    width + 0.5,
-    3.2,
-    0.45,
-    M.dark,
-    x, y, z
-  );
+  box(parent, width + 0.5, 3.2, 0.45, M.dark, x, y, z);
 
   const board = new T.Mesh(
     new T.PlaneGeometry(width, 2.8),
@@ -178,28 +152,93 @@ function sign(parent, text, x, y, z, width, options = {}) {
 }
 
 function windowPanel(parent, x, y, z, w = 2.2, h = 2.5) {
-  box(parent, w + 0.22, h + 0.22, 0.18,
-      M.dark, x, y, z);
-
-  box(parent, w, h, 0.12,
-      M.glass, x, y, z + 0.12);
-
-  box(parent, 0.09, h, 0.08,
-      M.white, x, y, z + 0.2);
-
-  box(parent, w, 0.09, 0.08,
-      M.white, x, y, z + 0.2);
+  box(parent, w + 0.22, h + 0.22, 0.18, M.dark, x, y, z);
+  box(parent, w, h, 0.12, M.glass, x, y, z + 0.12);
+  box(parent, 0.09, h, 0.08, M.white, x, y, z + 0.2);
+  box(parent, w, 0.09, 0.08, M.white, x, y, z + 0.2);
 }
 
 // ======================================
-// RESIDENTIAL BUILDINGS
+// REAL 3D ARCHITECTURAL MODELS
 // ======================================
 
-function addGenericBuilding(x, z, index) {
+const gltfLoader = T.GLTFLoader ? new T.GLTFLoader() : null;
+
+function loadArchitecturalModel(
+  file, x, z, maxW, maxH, maxD, name, onError
+) {
+  if (!gltfLoader) {
+    console.error("GLTFLoader unavailable:", file);
+    if (onError) onError();
+    return;
+  }
+
+  gltfLoader.load(
+    "./" + file + "?v=2",
+
+    function (gltf) {
+      const model = gltf.scene;
+      model.name = name;
+
+      model.traverse(function (node) {
+        if (node.isMesh) {
+          node.castShadow = true;
+          node.receiveShadow = true;
+        }
+      });
+
+      model.updateMatrixWorld(true);
+
+      const bounds = new T.Box3().setFromObject(model);
+      const size = bounds.getSize(new T.Vector3());
+
+      if (
+        ![size.x, size.y, size.z].every(Number.isFinite) ||
+        size.x <= 0 || size.y <= 0 || size.z <= 0
+      ) {
+        console.error("Invalid model dimensions:", file);
+        if (onError) onError();
+        return;
+      }
+
+      const scale = Math.min(
+        maxW / size.x,
+        maxH / size.y,
+        maxD / size.z
+      );
+
+      model.scale.setScalar(scale);
+      model.updateMatrixWorld(true);
+
+      const fitted = new T.Box3().setFromObject(model);
+      const center = fitted.getCenter(new T.Vector3());
+
+      model.position.x += x - center.x;
+      model.position.z += z - center.z;
+      model.position.y -= fitted.min.y;
+
+      city.add(model);
+
+      console.log("3D building loaded:", file);
+    },
+
+    undefined,
+
+    function (error) {
+      console.error("Building model failed:", file, error);
+      if (onError) onError();
+    }
+  );
+}
+
+// ======================================
+// OLD BUILDING FALLBACK
+// ======================================
+
+function addGenericBuildingFallback(x, z, index) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
-  // Har plot par alag facade palette aur architectural style.
   const palettes = [
     { wall: 0xd2c4ad, trim: 0xeee4d2, accent: 0x805b43, glass: 0x527b8b },
     { wall: 0xb8c5c4, trim: 0xe5e8e2, accent: 0x526b70, glass: 0x416b82 },
@@ -222,6 +261,7 @@ function addGenericBuilding(x, z, index) {
   const wall = concrete(palette.wall);
   const trim = mat(palette.trim, 0.82);
   const accent = mat(palette.accent, 0.78);
+
   const glass = new T.MeshStandardMaterial({
     color: palette.glass,
     roughness: 0.22,
@@ -230,7 +270,6 @@ function addGenericBuilding(x, z, index) {
     opacity: 0.82
   });
 
-  // Main structure, raised plinth and floor separation.
   box(group, width, height, depth, wall, 0, height / 2 + 0.35, 0);
   box(group, width + 0.45, 0.55, depth + 0.45, accent, 0, 0.3, 0);
   box(group, width + 0.35, 0.28, depth + 0.35, trim, 0, height + 0.48, 0);
@@ -238,10 +277,9 @@ function addGenericBuilding(x, z, index) {
   for (let f = 1; f < floors; f++) {
     const y = 0.35 + f * floorH;
     box(group, width + 0.18, 0.13, depth + 0.18,
-        style % 2 ? accent : trim, 0, y, 0);
+      style % 2 ? accent : trim, 0, y, 0);
   }
 
-  // Front facade: framed windows, sills and lintels.
   const cols = width > 11 ? 4 : 3;
   const spacing = width / (cols + 0.3);
 
@@ -254,124 +292,117 @@ function addGenericBuilding(x, z, index) {
       const wh = style === 5 ? 1.65 : 1.85;
 
       box(group, ww + 0.32, wh + 0.34, 0.2,
-          accent, wx, y, depth / 2 + 0.12);
+        accent, wx, y, depth / 2 + 0.12);
 
       box(group, ww, wh, 0.12,
-          glass, wx, y, depth / 2 + 0.25);
+        glass, wx, y, depth / 2 + 0.25);
 
       box(group, 0.07, wh, 0.08,
-          trim, wx, y, depth / 2 + 0.32);
+        trim, wx, y, depth / 2 + 0.32);
 
       box(group, ww + 0.22, 0.12, 0.28,
-          trim, wx, y - wh / 2 - 0.12, depth / 2 + 0.28);
+        trim, wx, y - wh / 2 - 0.12, depth / 2 + 0.28);
 
       box(group, ww + 0.22, 0.12, 0.22,
-          trim, wx, y + wh / 2 + 0.12, depth / 2 + 0.25);
+        trim, wx, y + wh / 2 + 0.12, depth / 2 + 0.25);
     }
   }
 
-  // Side windows give the building a finished 3D silhouette.
   for (let f = 0; f < floors; f++) {
     const y = 1.9 + f * floorH;
 
     for (const side of [-1, 1]) {
       box(group, 0.18, 1.45, 1.55, accent,
-          side * (width / 2 + 0.08), y, -1.8);
+        side * (width / 2 + 0.08), y, -1.8);
 
       box(group, 0.12, 1.22, 1.32, glass,
-          side * (width / 2 + 0.19), y, -1.8);
+        side * (width / 2 + 0.19), y, -1.8);
     }
   }
 
-  // Distinct architectural treatments.
   if (style === 0 || style === 4) {
-    // Projecting balconies with solid base and metal-look rail.
     for (let f = 1; f < floors; f++) {
       const y = 1.1 + f * floorH;
 
       for (const bx of [-width * 0.27, width * 0.27]) {
         box(group, 2.65, 0.18, 1.15, trim, bx, y, depth / 2 + 0.62);
         box(group, 2.65, 0.12, 0.12, accent, bx, y + 0.62, depth / 2 + 1.12);
-
-        box(group, 0.12, 0.72, 0.12, accent,
-            bx - 1.25, y + 0.34, depth / 2 + 1.12);
-
-        box(group, 0.12, 0.72, 0.12, accent,
-            bx + 1.25, y + 0.34, depth / 2 + 1.12);
+        box(group, 0.12, 0.72, 0.12, accent, bx - 1.25, y + 0.34, depth / 2 + 1.12);
+        box(group, 0.12, 0.72, 0.12, accent, bx + 1.25, y + 0.34, depth / 2 + 1.12);
       }
     }
   } else if (style === 1 || style === 6) {
-    // Vertical facade fins and a strong central feature strip.
     for (const fx of [-width / 2 + 0.35, 0, width / 2 - 0.35]) {
       box(group, 0.28, height, 0.32, accent,
-          fx, height / 2 + 0.35, depth / 2 + 0.22);
+        fx, height / 2 + 0.35, depth / 2 + 0.22);
     }
 
     box(group, width * 0.34, 0.22, 0.38,
-        trim, 0, height - 0.55, depth / 2 + 0.25);
+      trim, 0, height - 0.55, depth / 2 + 0.25);
   } else if (style === 2 || style === 7) {
-    // Recessed-looking entrance portal and upper decorative band.
     box(group, 2.5, 3.0, 0.28, accent, 0, 1.85, depth / 2 + 0.22);
     box(group, 1.75, 2.55, 0.12, glass, 0, 1.7, depth / 2 + 0.4);
-
     box(group, width + 0.65, 0.32, 0.55,
-        accent, 0, height - 0.15, depth / 2 + 0.12);
+      accent, 0, height - 0.15, depth / 2 + 0.12);
   } else {
-    // Modern ground-floor shopfront / lobby glazing.
     box(group, width * 0.68, 2.45, 0.16,
-        accent, 0, 1.85, depth / 2 + 0.18);
+      accent, 0, 1.85, depth / 2 + 0.18);
 
     box(group, width * 0.63, 2.18, 0.12,
-        glass, 0, 1.85, depth / 2 + 0.29);
+      glass, 0, 1.85, depth / 2 + 0.29);
 
     box(group, width * 0.7, 0.18, 1.0,
-        trim, 0, 3.25, depth / 2 + 0.48);
+      trim, 0, 3.25, depth / 2 + 0.48);
   }
 
-  // Main entrance and steps.
-  box(group, 1.45, 2.45, 0.2,
-      accent, 0, 1.58, depth / 2 + 0.18);
+  box(group, 1.45, 2.45, 0.2, accent, 0, 1.58, depth / 2 + 0.18);
+  box(group, 1.2, 2.2, 0.12, mat(0x343b40, 0.5), 0, 1.5, depth / 2 + 0.3);
+  box(group, 2.25, 0.18, 1.0, trim, 0, 0.18, depth / 2 + 0.48);
 
-  box(group, 1.2, 2.2, 0.12,
-      mat(0x343b40, 0.5), 0, 1.5, depth / 2 + 0.3);
-
-  box(group, 2.25, 0.18, 1.0,
-      trim, 0, 0.18, depth / 2 + 0.48);
-
-  // Roof profile varies by style: parapet, pitched cap, or rooftop penthouse.
   if (style === 2 || style === 5) {
-    box(group, width + 0.7, 0.5, depth + 0.7,
-        accent, 0, height + 0.78, 0);
-
-    box(group, width * 0.62, 1.45, depth * 0.58,
-        wall, 0, height + 1.7, -0.2);
-
-    box(group, width * 0.66, 0.2, depth * 0.62,
-        trim, 0, height + 2.48, -0.2);
+    box(group, width + 0.7, 0.5, depth + 0.7, accent, 0, height + 0.78, 0);
+    box(group, width * 0.62, 1.45, depth * 0.58, wall, 0, height + 1.7, -0.2);
+    box(group, width * 0.66, 0.2, depth * 0.62, trim, 0, height + 2.48, -0.2);
   } else {
-    box(group, width + 0.55, 0.7, 0.35,
-        accent, 0, height + 0.8, depth / 2 - 0.12);
-
-    box(group, 0.35, 0.7, depth + 0.45,
-        accent, -width / 2 + 0.12, height + 0.8, 0);
-
-    box(group, 0.35, 0.7, depth + 0.45,
-        accent, width / 2 - 0.12, height + 0.8, 0);
-
-    box(group, width + 0.55, 0.7, 0.35,
-        accent, 0, height + 0.8, -depth / 2 + 0.12);
+    box(group, width + 0.55, 0.7, 0.35, accent, 0, height + 0.8, depth / 2 - 0.12);
+    box(group, 0.35, 0.7, depth + 0.45, accent, -width / 2 + 0.12, height + 0.8, 0);
+    box(group, 0.35, 0.7, depth + 0.45, accent, width / 2 - 0.12, height + 0.8, 0);
+    box(group, width + 0.55, 0.7, 0.35, accent, 0, height + 0.8, -depth / 2 + 0.12);
   }
 
-  // Small rooftop water tank / service equipment.
   if (index % 3 === 0) {
     box(group, 1.7, 1.25, 1.7, mat(0x777e80),
-        width * 0.25, height + 1.15, -depth * 0.2);
+      width * 0.25, height + 1.15, -depth * 0.2);
 
     cylinder(group, 0.18, 0.18, 0.65, accent,
-        width * 0.25, height + 2.05, -depth * 0.2);
+      width * 0.25, height + 2.05, -depth * 0.2);
   }
 
   city.add(group);
+}
+
+// ======================================
+// REAL APARTMENTS AND HOUSES
+// ======================================
+
+function addGenericBuilding(x, z, index) {
+  const isApartment = index % 3 !== 2;
+
+  const file = isApartment
+    ? "modern-apartment-building.glb"
+    : "modern-two-story-house.glb";
+
+  loadArchitecturalModel(
+    file,
+    x, z,
+    isApartment ? 15 : 14,
+    isApartment ? 25 : 11,
+    isApartment ? 14 : 13,
+    (isApartment ? "Modern_Apartment_" : "Modern_House_") + index,
+    function () {
+      addGenericBuildingFallback(x, z, index);
+    }
+  );
 }
 
 // ======================================
@@ -393,46 +424,32 @@ function addShop(x, z, name, style = 0) {
   const depth = 10;
   const height = 8;
 
-  box(group, width, height, depth,
-      wall, 0, height / 2, 0);
-
-  box(group, width + 0.4, 0.35, depth + 0.4,
-      M.dark, 0, height + 0.15, 0);
+  box(group, width, height, depth, wall, 0, height / 2, 0);
+  box(group, width + 0.4, 0.35, depth + 0.4, M.dark, 0, height + 0.15, 0);
 
   const signColors = [
     "#263d53", "#472c27", "#315d54",
     "#633c48", "#344c6a", "#4d4a35"
   ];
 
-  sign(group, name, 0, 6.7, depth / 2 + 0.25,
-       13.3, {
-         background: signColors[style % signColors.length],
-         color: "#ffffff",
-         border: "#e4c16c"
-       });
+  sign(group, name, 0, 6.7, depth / 2 + 0.25, 13.3, {
+    background: signColors[style % signColors.length],
+    color: "#ffffff",
+    border: "#e4c16c"
+  });
 
-  box(group, 8.8, 3.4, 0.18,
-      M.dark, -1.7, 2.15, depth / 2 + 0.12);
-
-  box(group, 8.45, 3.05, 0.12,
-      M.glass, -1.7, 2.15, depth / 2 + 0.24);
-
-  box(group, 1.6, 3.3, 0.22,
-      M.dark, 4.9, 1.85, depth / 2 + 0.15);
-
-  box(group, 1.35, 3.05, 0.12,
-      M.glass, 4.9, 1.85, depth / 2 + 0.27);
-
-  box(group, 10.5, 0.25, 1.2,
-      M.stone, -0.5, 0.15, depth / 2 + 0.7);
+  box(group, 8.8, 3.4, 0.18, M.dark, -1.7, 2.15, depth / 2 + 0.12);
+  box(group, 8.45, 3.05, 0.12, M.glass, -1.7, 2.15, depth / 2 + 0.24);
+  box(group, 1.6, 3.3, 0.22, M.dark, 4.9, 1.85, depth / 2 + 0.15);
+  box(group, 1.35, 3.05, 0.12, M.glass, 4.9, 1.85, depth / 2 + 0.27);
+  box(group, 10.5, 0.25, 1.2, M.stone, -0.5, 0.15, depth / 2 + 0.7);
 
   const awningColor = [
     0x315c86, 0x9a493d, 0x3e806d,
     0x873f52, 0x4c638b, 0x9a7440
   ][style % 6];
 
-  box(group, 14.2, 0.35, 1.3,
-      mat(awningColor), 0, 4.2, depth / 2 + 0.65);
+  box(group, 14.2, 0.35, 1.3, mat(awningColor), 0, 4.2, depth / 2 + 0.65);
 
   windowPanel(group, -3.7, 5.1, depth / 2 + 0.1, 2.2, 1.3);
   windowPanel(group, 0, 5.1, depth / 2 + 0.1, 2.2, 1.3);
@@ -442,83 +459,70 @@ function addShop(x, z, name, style = 0) {
 }
 
 // ======================================
-// SIYAL HOUSE
+// SIYAL HOUSE FALLBACK
 // ======================================
 
-function addSiyalHouse(x, z) {
+function addSiyalHouseFallback(x, z) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
   const cream = concrete(0xbcb3a4);
   const royal = mat(0x9c7a43, 0.35, 0.45);
 
-  box(group, 18, 9, 14,
-      cream, 0, 4.5, 0);
-
-  box(group, 19, 0.5, 15,
-      royal, 0, 9.1, 0);
-
-  box(group, 5, 7, 12,
-      M.white, -11.5, 3.5, 0);
-
-  box(group, 5, 7, 12,
-      M.white, 11.5, 3.5, 0);
-
-  box(group, 5, 6, 0.7,
-      royal, 0, 3, 7.1);
-
-  box(group, 2.3, 4.5, 0.8,
-      M.dark, 0, 2.25, 7.55);
+  box(group, 18, 9, 14, cream, 0, 4.5, 0);
+  box(group, 19, 0.5, 15, royal, 0, 9.1, 0);
+  box(group, 5, 7, 12, M.white, -11.5, 3.5, 0);
+  box(group, 5, 7, 12, M.white, 11.5, 3.5, 0);
+  box(group, 5, 6, 0.7, royal, 0, 3, 7.1);
+  box(group, 2.3, 4.5, 0.8, M.dark, 0, 2.25, 7.55);
 
   for (const px of [-7, -3.5, 3.5, 7]) {
-    cylinder(group, 0.48, 0.62, 6,
-        M.white, px, 3, 7.35);
-
-    cylinder(group, 0.75, 0.75, 0.35,
-        royal, px, 6.1, 7.35);
-
-    cylinder(group, 0.75, 0.75, 0.35,
-        royal, px, 0.2, 7.35);
+    cylinder(group, 0.48, 0.62, 6, M.white, px, 3, 7.35);
+    cylinder(group, 0.75, 0.75, 0.35, royal, px, 6.1, 7.35);
+    cylinder(group, 0.75, 0.75, 0.35, royal, px, 0.2, 7.35);
   }
 
   for (const px of [-6, 0, 6]) {
     windowPanel(group, px, 6.8, 7.12, 2.5, 2.4);
   }
 
-  box(group, 7, 0.45, 4,
-      royal, 0, 9.7, 0);
+  box(group, 7, 0.45, 4, royal, 0, 9.7, 0);
+  cylinder(group, 1.0, 0.5, 2.0, royal, 0, 11, 0);
 
-  cylinder(group, 1.0, 0.5, 2.0,
-      royal, 0, 11, 0);
+  sign(group, "SIYAL HOUSE", 0, 12.2, 7.6, 16, {
+    background: "#33251b",
+    color: "#ffe6a3",
+    border: "#d8b45e"
+  });
 
-  sign(group, "SIYAL HOUSE", 0, 12.2, 7.6,
-       16, {
-         background: "#33251b",
-         color: "#ffe6a3",
-         border: "#d8b45e"
-       });
-
-  box(group, 23, 0.18, 5,
-      mat(0x58734a), 0, 0.05, 11.5);
-
-  box(group, 7, 0.16, 12,
-      mat(0xaaa69d), 0, 0.12, 16);
+  box(group, 23, 0.18, 5, mat(0x58734a), 0, 0.05, 11.5);
+  box(group, 7, 0.16, 12, mat(0xaaa69d), 0, 0.12, 16);
 
   for (const px of [-11, 11]) {
-    box(group, 1.4, 4.5, 1.4,
-        royal, px, 2.25, 17);
-
-    box(group, 2, 0.5, 2,
-        M.white, px, 4.6, 17);
+    box(group, 1.4, 4.5, 1.4, royal, px, 2.25, 17);
+    box(group, 2, 0.5, 2, M.white, px, 4.6, 17);
   }
 
-  cylinder(group, 2.2, 2.5, 0.5,
-      M.stone, 0, 0.35, 12.5);
-
-  cylinder(group, 0.55, 0.8, 1.2,
-      royal, 0, 1.0, 12.5);
+  cylinder(group, 2.2, 2.5, 0.5, M.stone, 0, 0.35, 12.5);
+  cylinder(group, 0.55, 0.8, 1.2, royal, 0, 1.0, 12.5);
 
   city.add(group);
+}
+
+// ======================================
+// REAL ROYAL SIYAL HOUSE
+// ======================================
+
+function addSiyalHouse(x, z) {
+  loadArchitecturalModel(
+    "luxury-mansion.glb",
+    x, z,
+    34, 19, 29,
+    "SIYAL_HOUSE_Royal_Mansion",
+    function () {
+      addSiyalHouseFallback(x, z);
+    }
+  );
 }
 
 // ======================================
@@ -529,25 +533,18 @@ function addMall(x, z) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
-  box(group, 20, 12, 15,
-      concrete(0xb8b9b5), 0, 6, 0);
-
-  box(group, 20.5, 0.5, 15.5,
-      M.dark, 0, 12.2, 0);
-
-  box(group, 18, 7, 0.2,
-      M.glass, 0, 4.5, 7.6);
+  box(group, 20, 12, 15, concrete(0xb8b9b5), 0, 6, 0);
+  box(group, 20.5, 0.5, 15.5, M.dark, 0, 12.2, 0);
+  box(group, 18, 7, 0.2, M.glass, 0, 4.5, 7.6);
 
   for (const px of [-7, -3.5, 3.5, 7]) {
-    box(group, 0.25, 7.5, 0.3,
-        M.white, px, 4.5, 7.8);
+    box(group, 0.25, 7.5, 0.3, M.white, px, 4.5, 7.8);
   }
 
-  sign(group, "GRAND CITY MALL",
-      0, 10.2, 7.9, 18, {
-        background: "#263d53",
-        color: "#ffffff"
-      });
+  sign(group, "GRAND CITY MALL", 0, 10.2, 7.9, 18, {
+    background: "#263d53",
+    color: "#ffffff"
+  });
 
   city.add(group);
 }
@@ -560,27 +557,18 @@ function addHospital(x, z) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
-  box(group, 17, 13, 14,
-      concrete(0xc0beb7), 0, 6.5, 0);
+  box(group, 17, 13, 14, concrete(0xc0beb7), 0, 6.5, 0);
+  box(group, 18, 0.5, 15, M.grey, 0, 13.2, 0);
 
-  box(group, 18, 0.5, 15,
-      M.grey, 0, 13.2, 0);
+  sign(group, "CITY HOSPITAL", 0, 11.3, 7.2, 15, {
+    background: "#f3f3f3",
+    color: "#b52e35",
+    border: "#b52e35"
+  });
 
-  sign(group, "CITY HOSPITAL",
-      0, 11.3, 7.2, 15, {
-        background: "#f3f3f3",
-        color: "#b52e35",
-        border: "#b52e35"
-      });
-
-  box(group, 3, 4, 0.2,
-      mat(0xb9d9e6), 0, 2.5, 7.2);
-
-  box(group, 2.8, 0.65, 0.25,
-      mat(0xc83238), 0, 8.5, 7.4);
-
-  box(group, 0.65, 2.8, 0.25,
-      mat(0xc83238), 0, 8.5, 7.4);
+  box(group, 3, 4, 0.2, mat(0xb9d9e6), 0, 2.5, 7.2);
+  box(group, 2.8, 0.65, 0.25, mat(0xc83238), 0, 8.5, 7.4);
+  box(group, 0.65, 2.8, 0.25, mat(0xc83238), 0, 8.5, 7.4);
 
   city.add(group);
 }
@@ -593,17 +581,13 @@ function addSchool(x, z) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
-  box(group, 17, 8, 14,
-      concrete(0xbeb5a4), 0, 4, 0);
+  box(group, 17, 8, 14, concrete(0xbeb5a4), 0, 4, 0);
+  box(group, 18, 0.5, 15, mat(0x9a493d), 0, 8.2, 0);
 
-  box(group, 18, 0.5, 15,
-      mat(0x9a493d), 0, 8.2, 0);
-
-  sign(group, "CITY SCHOOL",
-      0, 6.7, 7.2, 15, {
-        background: "#24466a",
-        color: "#ffffff"
-      });
+  sign(group, "CITY SCHOOL", 0, 6.7, 7.2, 15, {
+    background: "#24466a",
+    color: "#ffffff"
+  });
 
   for (const px of [-5, 0, 5]) {
     windowPanel(group, px, 3.8, 7.2, 2.5, 2.5);
@@ -620,34 +604,24 @@ function addFuelStation(x, z) {
   const group = new T.Group();
   group.position.set(x, 0, z);
 
-  box(group, 18, 0.7, 13,
-      concrete(0xb8b9b7), 0, 5.5, 0);
+  box(group, 18, 0.7, 13, concrete(0xb8b9b7), 0, 5.5, 0);
+  box(group, 18.2, 0.35, 13.2, mat(0xc43c37), 0, 5.95, 0);
 
-  box(group, 18.2, 0.35, 13.2,
-      mat(0xc43c37), 0, 5.95, 0);
-
-  sign(group, "FUEL STATION",
-      0, 7.2, 6.8, 16, {
-        background: "#bd3434",
-        color: "#ffffff"
-      });
+  sign(group, "FUEL STATION", 0, 7.2, 6.8, 16, {
+    background: "#bd3434",
+    color: "#ffffff"
+  });
 
   for (const px of [-7, 7]) {
     for (const pz of [-4.5, 4.5]) {
-      box(group, 0.55, 5, 0.55,
-          M.white, px, 2.5, pz);
+      box(group, 0.55, 5, 0.55, M.white, px, 2.5, pz);
     }
   }
 
   for (const px of [-5, 0, 5]) {
-    box(group, 1.5, 2.6, 1.1,
-        M.white, px, 1.4, 0);
-
-    box(group, 1.2, 0.7, 0.15,
-        mat(0x252d34), px, 2.0, 0.62);
-
-    box(group, 0.2, 1.4, 0.2,
-        mat(0x242424), px + 0.9, 1.5, 0.2);
+    box(group, 1.5, 2.6, 1.1, M.white, px, 1.4, 0);
+    box(group, 1.2, 0.7, 0.15, mat(0x252d34), px, 2.0, 0.62);
+    box(group, 0.2, 1.4, 0.2, mat(0x242424), px + 0.9, 1.5, 0.2);
   }
 
   city.add(group);
@@ -663,20 +637,16 @@ function addBuildings(scene) {
     return false;
   }
 
-  // Main landmarks
   addShop(-20, 20, "D.J DRY FRUITS & NIMKO", 1);
   addSiyalHouse(20, 20);
 
-  // City facilities
   addMall(-42, 20);
   addHospital(42, 20);
   addSchool(-42, -20);
   addFuelStation(42, -20);
 
-  // Other named shops
   addShop(-20, -20, "LITTLE CAFE", 2);
 
-  // Park area cleared
   addShop(82, -20, "CITY PHARMACY", 3);
   addShop(-42, -42, "FASHION HOUSE", 4);
   addShop(102, -20, "TECH WORLD", 0);
@@ -686,7 +656,6 @@ function addBuildings(scene) {
   addShop(-42, 42, "GROCERY STORE", 0);
   addShop(42, 42, "SUPER MARKET", 4);
 
-  // Residential and office buildings
   const plots = [
     [-20, 42], [20, 42],
     [-20, -42], [20, -42],
@@ -720,16 +689,14 @@ function addBuildings(scene) {
   ];
 
   let index = 0;
-
   const usedPlots = new Set();
 
   for (const p of plots) {
     const key = p[0] + "," + p[1];
 
-    // Ignore reserved landmarks and duplicate coordinates.
     if (reserved.includes(key) || usedPlots.has(key)) continue;
-    usedPlots.add(key);
 
+    usedPlots.add(key);
     addGenericBuilding(p[0], p[1], index++);
   }
 
@@ -740,7 +707,7 @@ function addBuildings(scene) {
     addBuildings: addBuildings
   };
 
-  console.log("Little World: city buildings V8 loaded");
+  console.log("Little World: city buildings V9 loaded");
   console.log("Buildings created:", city.children.length);
 
   return true;
