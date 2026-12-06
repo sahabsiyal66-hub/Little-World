@@ -1,9 +1,9 @@
 
 /* LITTLE WORLD ❤️
-   SKY.JS V9 — FIXED SKY DEPTH & NATURAL SUN
-   REALISTIC DAY / NIGHT
-   SUN • MOON • STARS • 3D CLOUDS
+   SKY.JS V10 — ATMOSPHERIC SKY
    Three.js r128 compatible
+   Shader sky • Natural sun • Moon • Stars • Clouds
+   Far-depth rendering for correct building occlusion
 */
 
 (function () {
@@ -22,36 +22,224 @@ const sky = new T.Group();
 sky.name = "LittleWorld_Sky";
 
 const clouds = [];
+const cloudMaterials = [];
+
 let dayTime = 0.25;
 const DAY_DURATION = 600;
 
-/* SKY DOME — DEPTH FIX */
+const sunPosition = new T.Vector3();
+const skyUp = new T.Vector3(0, 1, 0);
 
-const skyMaterial = new T.MeshBasicMaterial({
-  color: 0x83b9df,
+/* OFFICIAL-STYLE ATMOSPHERIC SKY SHADER */
+
+const skyUniforms = {
+  sunPosition: { value: sunPosition.clone() },
+  rayleigh: { value: 1.8 },
+  turbidity: { value: 8 },
+  mieCoefficient: { value: 0.005 },
+  mieDirectionalG: { value: 0.8 },
+  up: { value: skyUp.clone() }
+};
+
+const vertexShader = `
+uniform vec3 sunPosition;
+uniform float rayleigh;
+uniform float turbidity;
+uniform float mieCoefficient;
+uniform vec3 up;
+
+varying vec3 vWorldPosition;
+varying vec3 vSunDirection;
+
+void main() {
+  vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+
+  vWorldPosition = worldPosition.xyz;
+
+  gl_Position = projectionMatrix *
+                modelViewMatrix *
+                vec4(position, 1.0);
+
+  // Sky ko camera ke far depth par render karo.
+  gl_Position.z = gl_Position.w;
+
+  vSunDirection = normalize(sunPosition);
+}
+`;
+
+const fragmentShader = `
+uniform vec3 sunPosition;
+uniform float rayleigh;
+uniform float turbidity;
+uniform float mieCoefficient;
+uniform float mieDirectionalG;
+uniform vec3 up;
+
+varying vec3 vWorldPosition;
+varying vec3 vSunDirection;
+
+const float PI = 3.141592653589793;
+
+float rayleighPhase(float cosTheta) {
+  return 0.05968310365946075 *
+         (1.0 + cosTheta * cosTheta);
+}
+
+float hgPhase(float cosTheta, float g) {
+  float g2 = g * g;
+  float d = 1.0 - 2.0 * g * cosTheta + g2;
+
+  return 0.07957747154594767 *
+         (1.0 - g2) /
+         pow(max(d, 0.0001), 1.5);
+}
+
+void main() {
+
+  vec3 direction = normalize(vWorldPosition);
+
+  float sunHeight = dot(
+    normalize(sunPosition),
+    up
+  );
+
+  float daylight = smoothstep(
+    -0.12,
+    0.20,
+    sunHeight
+  );
+
+  vec3 dayTop = vec3(0.12, 0.38, 0.72);
+  vec3 dayHorizon = vec3(0.68, 0.82, 0.94);
+
+  vec3 sunsetTop = vec3(0.20, 0.27, 0.46);
+  vec3 sunsetHorizon = vec3(0.95, 0.48, 0.23);
+
+  vec3 nightTop = vec3(0.008, 0.018, 0.055);
+  vec3 nightHorizon = vec3(0.025, 0.045, 0.085);
+
+  float horizon = smoothstep(
+    -0.08,
+    0.65,
+    direction.y
+  );
+
+  vec3 dayColor = mix(
+    dayHorizon,
+    dayTop,
+    horizon
+  );
+
+  vec3 sunsetColor = mix(
+    sunsetHorizon,
+    sunsetTop,
+    horizon
+  );
+
+  vec3 nightColor = mix(
+    nightHorizon,
+    nightTop,
+    horizon
+  );
+
+  float sunsetAmount = 1.0 -
+    smoothstep(0.15, 0.65, abs(sunHeight));
+
+  vec3 skyColor = mix(
+    nightColor,
+    dayColor,
+    daylight
+  );
+
+  skyColor = mix(
+    skyColor,
+    sunsetColor,
+    sunsetAmount * daylight * 0.75
+  );
+
+  // Atmospheric Rayleigh scattering.
+  float sunDot = dot(
+    direction,
+    normalize(sunPosition)
+  );
+
+  float rayleigh = rayleighPhase(sunDot);
+  float mie = hgPhase(sunDot, mieDirectionalG);
+
+  float atmosphere = exp(
+    -max(0.0, 1.0 - direction.y) *
+    (0.8 + turbidity * 0.025)
+  );
+
+  skyColor += vec3(0.10, 0.17, 0.25) *
+              rayleigh *
+              atmosphere *
+              daylight;
+
+  skyColor += vec3(0.16, 0.09, 0.035) *
+              mie *
+              atmosphere *
+              daylight *
+              0.10;
+
+  // Natural sun disc, drawn inside the sky shader.
+  float sunVisible = smoothstep(
+    0.90,
+    0.98,
+    sunHeight
+  );
+
+  float sunDisc = smoothstep(
+    0.99935,
+    0.99975,
+    sunDot
+  );
+
+  float sunGlow = pow(
+    max(0.0, sunDot),
+    32.0
+  );
+
+  skyColor += vec3(1.0, 0.78, 0.43) *
+              sunDisc *
+              sunVisible *
+              2.0;
+
+  skyColor += vec3(1.0, 0.48, 0.18) *
+              sunGlow *
+              sunVisible *
+              0.18;
+
+  gl_FragColor = vec4(skyColor, 1.0);
+}
+`;
+
+const skyMaterial = new T.ShaderMaterial({
+  uniforms: skyUniforms,
+  vertexShader: vertexShader,
+  fragmentShader: fragmentShader,
   side: T.BackSide,
+  depthTest: true,
   depthWrite: false,
-  depthTest: true
+  transparent: false,
+  toneMapped: true
 });
 
 const skyDome = new T.Mesh(
-  new T.SphereGeometry(420, 32, 24),
+  new T.BoxGeometry(1, 1, 1),
   skyMaterial
 );
 
-skyDome.name = "SkyDome";
+skyDome.name = "AtmosphericSky";
+skyDome.scale.setScalar(900);
 skyDome.renderOrder = -1000;
+
 sky.add(skyDome);
 
 /* CLOUDS */
 
-const cloudMaterial = new T.MeshStandardMaterial({
-  color: 0xffffff,
-  roughness: 1,
-  metalness: 0
-});
-
 function createCloud(x, y, z, scale) {
+
   const group = new T.Group();
 
   const parts = [
@@ -63,13 +251,23 @@ function createCloud(x, y, z, scale) {
   ];
 
   parts.forEach(p => {
+
+    const material = new T.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 1,
+      metalness: 0
+    });
+
+    cloudMaterials.push(material);
+
     const mesh = new T.Mesh(
       new T.SphereGeometry(p[3], 12, 10),
-      cloudMaterial.clone()
+      material
     );
 
     mesh.position.set(p[0], p[1], p[2]);
     mesh.scale.y = 0.48;
+
     group.add(mesh);
   });
 
@@ -95,61 +293,6 @@ function createCloud(x, y, z, scale) {
   [70, 80, -300, 1.1]
 ].forEach(p => createCloud(...p));
 
-/* SUN */
-
-const sunGroup = new T.Group();
-sunGroup.name = "NaturalSun";
-
-const sunMaterial = new T.MeshBasicMaterial({
-  color: 0xffd36a,
-  toneMapped: false,
-  depthTest: true,
-  depthWrite: true
-});
-
-const sunMesh = new T.Mesh(
-  new T.SphereGeometry(13, 32, 24),
-  sunMaterial
-);
-
-sunGroup.add(sunMesh);
-
-const glowMaterial = new T.MeshBasicMaterial({
-  color: 0xffb84d,
-  transparent: true,
-  opacity: 0.20,
-  side: T.DoubleSide,
-  depthTest: true,
-  depthWrite: false,
-  toneMapped: false
-});
-
-const sunGlow = new T.Mesh(
-  new T.SphereGeometry(23, 32, 24),
-  glowMaterial
-);
-
-sunGroup.add(sunGlow);
-
-const haloMaterial = new T.MeshBasicMaterial({
-  color: 0xffdf91,
-  transparent: true,
-  opacity: 0.16,
-  side: T.DoubleSide,
-  depthTest: true,
-  depthWrite: false,
-  toneMapped: false
-});
-
-const sunHalo = new T.Mesh(
-  new T.SphereGeometry(17, 32, 24),
-  haloMaterial
-);
-
-sunGroup.add(sunHalo);
-
-sky.add(sunGroup);
-
 /* MOON */
 
 const moonMaterial = new T.MeshBasicMaterial({
@@ -173,6 +316,7 @@ const starGeometry = new T.BufferGeometry();
 const starPositions = [];
 
 for (let i = 0; i < 450; i++) {
+
   const theta = Math.random() * Math.PI * 2;
   const phi = Math.random() * Math.PI;
 
@@ -248,21 +392,11 @@ function updateDayNight() {
   const sunY = Math.sin(angle) * 180;
   const sunZ = -220;
 
-  /* VISIBLE SUN MATCHES REAL SUNLIGHT */
+  sunPosition.set(sunX, sunY, sunZ);
 
-  sunGroup.position.set(
-    sunX,
-    sunY,
-    sunZ
-  );
+  skyUniforms.sunPosition.value.copy(sunPosition);
 
-  sunGroup.visible = daylight > 0.02;
-
-  sunLight.position.set(
-    sunX,
-    sunY,
-    sunZ
-  );
+  sunLight.position.copy(sunPosition);
 
   sunLight.intensity = 0.05 + daylight * 1.65;
   sunLight.visible = daylight > 0.01;
@@ -277,6 +411,7 @@ function updateDayNight() {
 
   moon.visible = night > 0.45;
 
+  moonLight.position.copy(moon.position);
   moonLight.intensity = night * 0.24;
   moonLight.visible = night > 0.2;
 
@@ -291,39 +426,29 @@ function updateDayNight() {
     (night - 0.25) * 0.9
   );
 
-  /* SKY COLOUR */
-
-  const dayColor = new T.Color(0x83b9df);
-  const sunsetColor = new T.Color(0xe99a68);
-  const nightColor = new T.Color(0x071326);
-
-  const sunsetAmount = Math.max(
-    0,
-    1 - Math.abs(daylight - 0.25) * 3
-  );
-
-  const skyColor = nightColor.clone().lerp(
-    dayColor,
-    daylight
-  );
-
-  skyColor.lerp(
-    sunsetColor,
-    sunsetAmount * 0.35
-  );
-
-  skyMaterial.color.copy(skyColor);
-
   /* CLOUD LIGHT */
 
-  cloudMaterial.color.setRGB(
-    0.35 + daylight * 0.65,
-    0.40 + daylight * 0.60,
-    0.50 + daylight * 0.50
-  );
+  cloudMaterials.forEach(material => {
+
+    const brightness = 0.35 + daylight * 0.65;
+
+    material.color.setRGB(
+      brightness,
+      brightness,
+      Math.min(1, brightness + 0.05)
+    );
+  });
+
+  /* FOG */
 
   if (sceneFog) {
-    sceneFog.color.copy(skyColor);
+
+    const fogDay = new T.Color(0x9bbbd2);
+    const fogNight = new T.Color(0x101c30);
+
+    sceneFog.color.copy(
+      fogNight.lerp(fogDay, daylight)
+    );
   }
 }
 
@@ -393,7 +518,8 @@ window.LittleWorld.addSky = addSky;
 window.LittleWorld.updateSky = updateSky;
 
 console.log(
-  "Little World: Natural Sky V9 — Depth Fix loaded ❤️"
+  "Little World: Atmospheric Sky V10 loaded ❤️"
 );
 
 })();
+   
