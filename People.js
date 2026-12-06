@@ -1,506 +1,428 @@
 
-/* LITTLE WORLD ❤️
-   PEOPLE.JS V3 — 100 CITY PEDESTRIANS
-   Fixed colors, connected feet and walking animation
+/* =========================================================
+   LITTLE WORLD - People.js V4
    Three.js r128
-*/
+   100 slim male/female pedestrians
+   Sidewalk walking + shop conversation pauses
+   ========================================================= */
 
 (function () {
-"use strict";
+  "use strict";
 
-const T = window.THREE;
+  const COUNT = 100;
+  const FLOOR_Y = -0.47;
+  const ROUTES = [-10.5, 10.5, -49.5, 49.5, -70.5, 70.5];
 
-if (!T) {
-  console.error("People.js: Three.js must load first");
-  return;
-}
+  const agents = [];
+  let sceneRef = null;
+  let meshes = {};
+  let geometries = {};
+  let materials = {};
 
-const api = window.LittleWorld = window.LittleWorld || {};
-const COUNT = 100;
+  const SHOP_STOPS = [
+    { x: -10.5, z: 30 },
+    { x: 10.5, z: -30 },
+    { x: 70.5, z: -90 }
+  ];
 
-const group = new T.Group();
-group.name = "LittleWorld_People_100";
+  const shirtColors = [
+    0x2866a8, 0x9b3f36, 0x347b55, 0xd0a34c,
+    0x694b91, 0xeeeeee, 0x333e50, 0xb86c40,
+    0x398b9b, 0x9a6680
+  ];
 
-const geo = {
-  torso: new T.BoxGeometry(0.48, 0.68, 0.27),
-  head: new T.SphereGeometry(0.19, 8, 6),
-  hair: new T.SphereGeometry(0.198, 8, 5),
-  arm: new T.CylinderGeometry(0.065, 0.078, 0.36, 6),
-  leg: new T.CylinderGeometry(0.082, 0.095, 0.40, 6),
-  shoe: new T.BoxGeometry(0.13, 0.075, 0.23),
-  skirt: new T.CylinderGeometry(0.18, 0.26, 0.32, 8)
-};
+  const pantsColors = [
+    0x263c59, 0x343434, 0x53677a,
+    0x4b493f, 0x202b39, 0x77716a
+  ];
 
-/* Skin, shirt, trousers, hair and shoes. */
-const palettes = [
-  [0xb97851,0x2f7191,0x303a49,0x29221e,0xffffff],
-  [0xd09a70,0x8d4c43,0x343d35,0x34251e,0xf5f5f5],
-  [0x8d573c,0x557c50,0x343c51,0x211b18,0xe8e8e8],
-  [0xc88b65,0x8c7aaf,0x45434b,0x30251f,0xffffff],
-  [0xa96d4d,0xd1a34b,0x354a5c,0x211d1a,0xf5f5f5],
-  [0xd6a47c,0x456a9a,0x3e3b38,0x48352a,0xffffff],
-  [0x9b6548,0x9a6b43,0x263b50,0x241b17,0xececec],
-  [0xc98e6b,0x497b78,0x493c52,0x30231f,0xffffff],
-  [0xe0b18a,0x9b536c,0x343a48,0x38271f,0xf5f5f5],
-  [0x87563d,0x5675a5,0x3d4145,0x211b19,0xffffff]
-];
+  const skinColors = [
+    0xc58d69, 0xd6a17d, 0xa96f4e,
+    0xe0b18d, 0x9b674c
+  ];
 
-/* Sidewalk routes around city roads. */
-const routes = [];
+  const hairColors = [
+    0x211b18, 0x38251d, 0x49372b,
+    0x171717, 0x60432e
+  ];
 
-[-68.2,-51.8,-8.2,8.2,51.8,68.2].forEach(x => {
-  routes.push([
-    {x:x,z:-145},
-    {x:x,z:-70},
-    {x:x,z:0},
-    {x:x,z:70},
-    {x:x,z:145}
-  ]);
-});
+  const shoeColors = [
+    0xeeeeee, 0x222222, 0x9c9c9c,
+    0x3c4c60
+  ];
 
-[-68.2,-51.8,-8.2,8.2,51.8,68.2].forEach(z => {
-  routes.push([
-    {x:-145,z:z},
-    {x:-70,z:z},
-    {x:0,z:z},
-    {x:70,z:z},
-    {x:145,z:z}
-  ]);
-});
+  function randomItem(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
 
-/* Ground level: matches the city ground. */
-const floorY = -0.47;
+  function makeMaterial(color) {
+    const material = new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: 0.82,
+      metalness: 0.02
+    });
 
-const agents = [];
-const dummy = new T.Object3D();
+    // Ensure material changes are applied.
+    material.needsUpdate = true;
+    return material;
+  }
 
-function makeInstanced(geometry, count) {
-
-  const material = new T.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.88
-  });
-
-  const mesh = new T.InstancedMesh(
-    geometry,
-    material,
-    count
-  );
-
-  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  mesh.frustumCulled = false;
-
-  group.add(mesh);
-
-  return mesh;
-}
-
-/* Instanced meshes keep rendering efficient. */
-const meshes = {
-  torso: makeInstanced(geo.torso, COUNT),
-  head: makeInstanced(geo.head, COUNT),
-  hair: makeInstanced(geo.hair, COUNT),
-  arms: makeInstanced(geo.arm, COUNT * 2),
-  legs: makeInstanced(geo.leg, COUNT * 2),
-  shoes: makeInstanced(geo.shoe, COUNT * 2),
-  skirts: makeInstanced(geo.skirt, COUNT)
-};
-
-function setColor(mesh, index, value) {
-  mesh.setColorAt(index, new T.Color(value));
-}
-
-function setMatrix(mesh, index, root, pos, rot, scale) {
-
-  dummy.position.set(pos[0], pos[1], pos[2]);
-  dummy.rotation.set(rot[0], rot[1], rot[2]);
-  dummy.scale.set(scale[0], scale[1], scale[2]);
-
-  dummy.updateMatrix();
-
-  const rootMatrix = new T.Matrix4()
-    .makeRotationY(root.yaw);
-
-  rootMatrix.setPosition(root.x, root.y, root.z);
-  rootMatrix.multiply(dummy.matrix);
-
-  mesh.setMatrixAt(index, rootMatrix);
-}
-
-function routePoint(route, t) {
-
-  const total = route.length - 1;
-  const scaled = t * total;
-
-  const segment = Math.min(
-    total - 1,
-    Math.floor(scaled)
-  );
-
-  const f = scaled - segment;
-
-  const a = route[segment];
-  const b = route[segment + 1];
-
-  return {
-    x: a.x + (b.x - a.x) * f,
-    z: a.z + (b.z - a.z) * f
-  };
-}
-
-/* Create 100 people across the city. */
-function makeAgents() {
-
-  for (let i = 0; i < COUNT; i++) {
-
-    const palette = palettes[
-      (i * 7 + i % 3) % palettes.length
-    ];
-
-    const routeIndex = i % routes.length;
-    const route = routes[routeIndex];
-
-    let t;
-
-    if (i < 12) {
-      t = 0.43 + (i % 4) * 0.045;
-    } else {
-      t = (
-        Math.floor(i / routes.length) * 0.113 +
-        (i % 7) * 0.019
-      ) % 0.94 + 0.025;
-    }
-
-    if (i % 2 === 1) {
-      t = 1 - t;
-    }
-
-    const p = routePoint(route, t);
-
-    const female = (
-      i % 5 === 1 ||
-      i % 5 === 3
+  function createMesh(name, geometry, material) {
+    const mesh = new THREE.InstancedMesh(
+      geometry,
+      material,
+      COUNT
     );
 
-    const agent = {
-      x: p.x + (i % 3 - 1) * 0.55,
-      z: p.z + (i % 4 - 1.5) * 0.38,
-      yaw: 0,
+    mesh.name = "People_" + name;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
-      routeIndex: routeIndex,
-      target: Math.min(4, Math.floor(t * 4) + 1),
+    // Instance colors are supplied with setColorAt().
+    mesh.material.vertexColors = false;
+    mesh.material.needsUpdate = true;
 
-      speed: 0.55 + (i % 6) * 0.10,
-      phase: i * 1.731,
+    sceneRef.add(mesh);
+    meshes[name] = mesh;
+  }
 
-      wait: i % 9 === 0
-        ? 2.5 + (i % 4)
-        : 0,
+  function makeNode(parent, position, scale) {
+    const node = new THREE.Object3D();
 
+    node.position.set(position[0], position[1], position[2]);
+    node.scale.set(scale[0], scale[1], scale[2]);
+
+    parent.add(node);
+    return node;
+  }
+
+  function makePerson(index) {
+    const female = Math.random() < 0.48;
+
+    const root = new THREE.Object3D();
+
+    const skin = randomItem(skinColors);
+    const shirt = randomItem(shirtColors);
+    const pants = randomItem(pantsColors);
+    const hair = randomItem(hairColors);
+    const shoes = randomItem(shoeColors);
+
+    const bodyWidth = female ? 0.88 : 1;
+
+    const person = {
+      root: root,
       female: female,
-      palette: palette
+      route: index % ROUTES.length,
+      direction: Math.random() < 0.5 ? 1 : -1,
+      z: -140 + Math.random() * 280,
+      speed: 1.0 + Math.random() * 0.55,
+      phase: Math.random() * Math.PI * 2,
+      pause: 0,
+      talk: false,
+      nextShop: Math.floor(Math.random() * SHOP_STOPS.length),
+      visitedShop: false,
+      nodes: {}
     };
 
-    const next = route[
-      Math.min(agent.target, route.length - 1)
-    ];
-
-    agent.yaw = Math.atan2(
-      next.x - agent.x,
-      next.z - agent.z
+    root.position.set(
+      ROUTES[person.route],
+      FLOOR_Y,
+      person.z
     );
 
-    agents.push(agent);
+    // Slim torso, shoulders and neck.
+    person.nodes.torso = makeNode(
+      root, [0, 1.16, 0], [bodyWidth, 1, 1]
+    );
 
-    setColor(meshes.torso, i, palette[1]);
-    setColor(meshes.head, i, palette[0]);
-    setColor(meshes.hair, i, palette[3]);
-    setColor(meshes.skirts, i, palette[1]);
+    person.nodes.neck = makeNode(
+      root, [0, 1.55, 0], [1, 1, 1]
+    );
 
-    for (let side = 0; side < 2; side++) {
+    person.nodes.head = makeNode(
+      root, [0, 1.70, 0], [1, 1, 1]
+    );
 
-      const index = i * 2 + side;
+    person.nodes.hair = makeNode(
+      root, [0, 1.77, -0.015], [1, 1, 1]
+    );
 
-      setColor(meshes.arms, index, palette[1]);
-      setColor(meshes.legs, index, palette[2]);
-      setColor(meshes.shoes, index, palette[4]);
-    }
+    // Long hair at the back for female pedestrians.
+    person.nodes.longHair = makeNode(
+      root, [0, 1.54, -0.085], [1, 1, 1]
+    );
+
+    // Shoulder pivots and arms.
+    person.nodes.leftArm = makeNode(
+      root, [-0.19 * bodyWidth, 1.42, 0], [1, 1, 1]
+    );
+
+    person.nodes.rightArm = makeNode(
+      root, [0.19 * bodyWidth, 1.42, 0], [1, 1, 1]
+    );
+
+    // Hip pivots and legs.
+    person.nodes.leftLeg = makeNode(
+      root, [-0.085, 0.82, 0], [1, 1, 1]
+    );
+
+    person.nodes.rightLeg = makeNode(
+      root, [0.085, 0.82, 0], [1, 1, 1]
+    );
+
+    // Legs extend down from the hip.
+    person.nodes.leftLeg.position.y = 0.82;
+    person.nodes.rightLeg.position.y = 0.82;
+
+    // Shoes are children of the leg pivots:
+    // they follow the legs and cannot detach while walking.
+    person.nodes.leftShoe = makeNode(
+      person.nodes.leftLeg, [0, -0.82, 0.035], [1, 1, 1]
+    );
+
+    person.nodes.rightShoe = makeNode(
+      person.nodes.rightLeg, [0, -0.82, 0.035], [1, 1, 1]
+    );
+
+    // Add color to each pedestrian's instanced parts.
+    meshes.torso.setColorAt(index, new THREE.Color(shirt));
+    meshes.neck.setColorAt(index, new THREE.Color(skin));
+    meshes.head.setColorAt(index, new THREE.Color(skin));
+    meshes.hair.setColorAt(index, new THREE.Color(hair));
+    meshes.longHair.setColorAt(index, new THREE.Color(hair));
+
+    meshes.arms.setColorAt(index * 2, new THREE.Color(skin));
+    meshes.arms.setColorAt(index * 2 + 1, new THREE.Color(skin));
+
+    meshes.legs.setColorAt(index * 2, new THREE.Color(pants));
+    meshes.legs.setColorAt(index * 2 + 1, new THREE.Color(pants));
+
+    meshes.shoes.setColorAt(index * 2, new THREE.Color(shoes));
+    meshes.shoes.setColorAt(index * 2 + 1, new THREE.Color(shoes));
+
+    // Store colors and add root to the update list.
+    person.root.rotation.y = person.direction > 0 ? 0 : Math.PI;
+    person.skin = skin;
+    person.shirt = shirt;
+    person.pants = pants;
+    person.hairColor = hair;
+    person.shoeColor = shoes;
+
+    agents.push(person);
   }
 
-  Object.values(meshes).forEach(mesh => {
-    if (mesh.instanceColor) {
-      mesh.instanceColor.needsUpdate = true;
-    }
-  });
-
-  updateMatrices(0);
-}
-
-/* Character positions and connected feet. */
-function updateMatrices(time) {
-
-  for (let i = 0; i < agents.length; i++) {
-
-    const a = agents[i];
-
-    const moving = a.wait <= 0;
-
-    const swing = moving
-      ? Math.sin(time * a.speed * 5 + a.phase) * 0.42
-      : Math.sin(time * 1.4 + a.phase) * 0.035;
-
-    const bob = moving
-      ? Math.abs(
-          Math.sin(time * a.speed * 10 + a.phase)
-        ) * 0.025
-      : 0.006 * Math.sin(time * 2 + a.phase);
-
-    const root = {
-      x: a.x,
-      y: floorY,
-      z: a.z,
-      yaw: a.yaw
-    };
-
-    /* Torso. */
-    setMatrix(
-      meshes.torso,
-      i,
-      root,
-      [0, 1.17 + bob, 0],
-      [0, 0, 0],
-      [1, 1, 1]
+  function setupGeometry() {
+    geometries.torso = new THREE.CylinderGeometry(
+      0.145, 0.18, 0.62, 8
     );
 
-    /* Head connected to torso. */
-    setMatrix(
-      meshes.head,
-      i,
-      root,
-      [0, 1.72 + bob, 0],
-      [0, 0, 0],
-      [1, 1, 1]
+    geometries.neck = new THREE.CylinderGeometry(
+      0.055, 0.065, 0.14, 8
     );
 
-    /* Hair. */
-    setMatrix(
-      meshes.hair,
-      i,
-      root,
-      [
-        0,
-        a.female ? 1.76 + bob : 1.83 + bob,
-        -0.035
-      ],
-      [0, 0, 0],
-      a.female
-        ? [1.06, 1.35, 1.05]
-        : [1.02, 0.62, 1.02]
+    geometries.head = new THREE.SphereGeometry(
+      0.105, 10, 8
     );
 
-    /* Skirt for female characters. */
-    setMatrix(
-      meshes.skirts,
-      i,
-      root,
-      [0, 0.72 + bob, 0],
-      [0, 0, 0],
-      a.female
-        ? [1, 1, 1]
-        : [0.001, 0.001, 0.001]
+    geometries.hair = new THREE.SphereGeometry(
+      0.112, 10, 7
     );
 
-    for (let side = 0; side < 2; side++) {
+    geometries.longHair = new THREE.SphereGeometry(
+      0.105, 9, 8
+    );
 
-      const sign = side === 0 ? -1 : 1;
-      const index = i * 2 + side;
+    // Arms and legs use tapered cylinders.
+    geometries.arms = new THREE.CylinderGeometry(
+      0.043, 0.052, 0.52, 7
+    );
 
-      /*
-        Arms:
-        Left arm = -swing
-        Right arm = +swing
-      */
-      const armSwing = swing * sign;
+    geometries.legs = new THREE.CylinderGeometry(
+      0.055, 0.075, 0.78, 7
+    );
 
-      /*
-        Legs:
-        Left leg = +swing
-        Right leg = -swing
-      */
-      const legSwing = -swing * sign;
-
-      setMatrix(
-        meshes.arms,
-        index,
-        root,
-        [sign * 0.30, 1.37 + bob, 0],
-        [armSwing, 0, 0],
-        [1, 1, 1]
-      );
-
-      /*
-        Legs are lengthened so their upper ends
-        meet the bottom of the torso.
-      */
-      setMatrix(
-        meshes.legs,
-        index,
-        root,
-        [sign * 0.13, 0.44, 0],
-        [legSwing, 0, 0],
-        [1, 1.9, 1]
-      );
-
-      /*
-        Shoes connect to the bottom of the legs.
-        Bottom of shoe = local ground level 0.
-      */
-      setMatrix(
-        meshes.shoes,
-        index,
-        root,
-        [sign * 0.13, 0.0375, 0.055],
-        [legSwing, 0, 0],
-        [1, 1, 1]
-      );
-    }
+    // Rounded shoes, not box-shaped.
+    geometries.shoes = new THREE.SphereGeometry(
+      1, 9, 7
+    );
   }
 
-  Object.values(meshes).forEach(mesh => {
-    mesh.instanceMatrix.needsUpdate = true;
-  });
-}
+  function setupMeshes() {
+    createMesh("torso", geometries.torso, makeMaterial(0xffffff));
+    createMesh("neck", geometries.neck, makeMaterial(0xffffff));
+    createMesh("head", geometries.head, makeMaterial(0xffffff));
+    createMesh("hair", geometries.hair, makeMaterial(0xffffff));
+    createMesh("longHair", geometries.longHair, makeMaterial(0xffffff));
 
-let created = false;
-let elapsed = 0;
-
-/* Add pedestrians to scene. */
-function addPeople(scene) {
-
-  if (!scene || !scene.isScene) {
-    console.error(
-      "People.js: Valid THREE.Scene required"
+    // Two arms, two legs and two shoes per pedestrian.
+    meshes.arms = new THREE.InstancedMesh(
+      geometries.arms, makeMaterial(0xffffff), COUNT * 2
     );
+
+    meshes.legs = new THREE.InstancedMesh(
+      geometries.legs, makeMaterial(0xffffff), COUNT * 2
+    );
+
+    meshes.shoes = new THREE.InstancedMesh(
+      geometries.shoes, makeMaterial(0xffffff), COUNT * 2
+    );
+
+    ["arms", "legs", "shoes"].forEach(function (name) {
+      meshes[name].name = "People_" + name;
+      meshes[name].instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      meshes[name].material.vertexColors = false;
+      meshes[name].material.needsUpdate = true;
+      sceneRef.add(meshes[name]);
+    });
+  }
+
+  function updateMatrices() {
+    const dummy = new THREE.Object3D();
+
+    agents.forEach(function (person, index) {
+      person.root.updateMatrixWorld(true);
+
+      function put(name, node, slot) {
+        node.updateMatrixWorld(true);
+
+        if (slot === undefined) {
+          meshes[name].setMatrixAt(index, node.matrixWorld);
+        } else {
+          meshes[name].setMatrixAt(index * 2 + slot, node.matrixWorld);
+        }
+      }
+
+      put("torso", person.nodes.torso);
+      put("neck", person.nodes.neck);
+      put("head", person.nodes.head);
+      put("hair", person.nodes.hair);
+      put("longHair", person.nodes.longHair);
+
+      put("arms", person.nodes.leftArm, 0);
+      put("arms", person.nodes.rightArm, 1);
+
+      put("legs", person.nodes.leftLeg, 0);
+      put("legs", person.nodes.rightLeg, 1);
+
+      put("shoes", person.nodes.leftShoe, 0);
+      put("shoes", person.nodes.rightShoe, 1);
+    });
+
+    Object.keys(meshes).forEach(function (name) {
+      const mesh = meshes[name];
+      mesh.instanceMatrix.needsUpdate = true;
+
+      if (mesh.instanceColor) {
+        mesh.instanceColor.needsUpdate = true;
+      }
+
+      // Apply material updates, including instance colors.
+      mesh.material.needsUpdate = true;
+    });
+  }
+
+  function shopPause(person, delta) {
+    if (person.pause > 0) {
+      person.pause -= delta;
+      person.talk = true;
+      return true;
+    }
+
+    const shop = SHOP_STOPS[person.nextShop];
+
+    if (
+      !person.visitedShop &&
+      Math.abs(person.z - shop.z) < 1.4 &&
+      Math.abs(ROUTES[person.route] - shop.x) < 0.2
+    ) {
+      // Some pedestrians stop near shops to chat.
+      if (Math.random() < 0.62) {
+        person.pause = 3.5 + Math.random() * 5;
+        person.visitedShop = true;
+        person.talk = true;
+        return true;
+      }
+    }
+
+    if (person.talk) {
+      person.talk = false;
+      person.nextShop = (person.nextShop + 1) % SHOP_STOPS.length;
+    }
+
     return false;
   }
 
-  if (!created) {
-    makeAgents();
-    created = true;
+  function updatePeople(delta) {
+    if (!agents.length) return;
 
-    console.log(
-      "Little World: 100 pedestrians created ❤️"
-    );
-  }
+    delta = Math.min(delta || 0, 0.05);
 
-  if (group.parent !== scene) {
+    agents.forEach(function (person) {
+      if (!shopPause(person, delta)) {
+        person.z += person.direction * person.speed * delta;
 
-    if (group.parent) {
-      group.parent.remove(group);
-    }
+        if (person.z > 145) {
+          person.z = 145;
+          person.direction = -1;
+          person.visitedShop = false;
+        }
 
-    scene.add(group);
-  }
-
-  return true;
-}
-
-/* Walking AI. */
-function updatePeople(delta) {
-
-  if (!created) return;
-
-  const dt = Math.min(
-    Math.max(delta || 0, 0),
-    0.05
-  );
-
-  elapsed += dt;
-
-  for (let i = 0; i < agents.length; i++) {
-
-    const a = agents[i];
-
-    if (a.wait > 0) {
-      a.wait -= dt;
-      continue;
-    }
-
-    const route = routes[a.routeIndex];
-    let target = route[a.target];
-
-    if (!target) {
-
-      a.routeIndex = (
-        a.routeIndex + 5 + i
-      ) % routes.length;
-
-      a.target = 0;
-
-      target = routes[a.routeIndex][0];
-    }
-
-    const dx = target.x - a.x;
-    const dz = target.z - a.z;
-
-    const distance = Math.sqrt(
-      dx * dx + dz * dz
-    );
-
-    if (distance < 0.85) {
-
-      a.x = target.x;
-      a.z = target.z;
-
-      a.target++;
-
-      if (a.target >= route.length) {
-
-        a.routeIndex = (
-          a.routeIndex + 3 + i
-        ) % routes.length;
-
-        a.target = 0;
+        if (person.z < -145) {
+          person.z = -145;
+          person.direction = 1;
+          person.visitedShop = false;
+        }
       }
 
-      const next = routes[a.routeIndex][a.target];
+      person.root.position.z = person.z;
+      person.root.rotation.y =
+        person.direction > 0 ? 0 : Math.PI;
 
-      if (next) {
-        a.yaw = Math.atan2(
-          next.x - a.x,
-          next.z - a.z
-        );
-      }
+      person.phase += delta * (person.talk ? 2 : 7);
 
-      if (i % 11 === 0 && a.target === 2) {
-        a.wait = 2.0 + (i % 4) * 0.6;
-      }
+      const swing = person.talk
+        ? Math.sin(person.phase) * 0.08
+        : Math.sin(person.phase) * 0.48;
 
-    } else {
+      // Opposite arm and leg movement.
+      person.nodes.leftArm.rotation.x = -swing;
+      person.nodes.rightArm.rotation.x = swing;
 
-      const step = Math.min(
-        distance,
-        a.speed * dt
-      );
+      person.nodes.leftLeg.rotation.x = swing;
+      person.nodes.rightLeg.rotation.x = -swing;
 
-      a.x += (dx / distance) * step;
-      a.z += (dz / distance) * step;
+      // Small head/body movement while talking.
+      person.nodes.head.rotation.y = person.talk
+        ? Math.sin(person.phase * 0.7) * 0.18
+        : 0;
 
-      a.yaw = Math.atan2(dx, dz);
-    }
+      person.nodes.torso.rotation.z = person.talk
+        ? Math.sin(person.phase) * 0.025
+        : 0;
+    });
+
+    updateMatrices();
   }
 
-  updateMatrices(elapsed);
-}
+  function addPeople(scene) {
+    if (agents.length) return;
 
-/* Public API for World.js. */
-api.people = group;
-api.addPeople = addPeople;
-api.updatePeople = updatePeople;
+    sceneRef = scene;
 
-console.log(
-  "People.js V3 ready — 100 pedestrians ❤️"
-);
+    setupGeometry();
+    setupMeshes();
+
+    for (let i = 0; i < COUNT; i++) {
+      makePerson(i);
+    }
+
+    updateMatrices();
+
+    console.log("Little World: 100 pedestrians V4 loaded");
+  }
+
+  // Keep the existing World.js integration.
+  window.LittleWorld = window.LittleWorld || {};
+  window.LittleWorld.addPeople = addPeople;
+  window.LittleWorld.updatePeople = updatePeople;
 
 })();
-   
