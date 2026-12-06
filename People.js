@@ -16,7 +16,6 @@
   }
 
   // Register functions immediately.
-  // Function declarations are hoisted in this scope.
   window.LittleWorld = window.LittleWorld || {};
   window.LittleWorld.addPeople = addPeople;
   window.LittleWorld.updatePeople = updatePeople;
@@ -244,11 +243,17 @@
       agents.push(agent);
 
       Object.keys(colorMeshes).forEach(function (key) {
-        meshes[key].setColorAt(i, colorMeshes[key].color);
+        meshes[key].setColorAt(
+          i,
+          colorMeshes[key].color
+        );
       });
 
+      // FIX: setColorAt requires THREE.Color, not a number.
+      const faceColor = new THREE.Color(0xffffff);
+
       ["leftEye", "rightEye", "leftBrow", "rightBrow"].forEach(function (key) {
-        meshes[key].setColorAt(i, 0xffffff);
+        meshes[key].setColorAt(i, faceColor);
       });
 
       if (!female) {
@@ -463,4 +468,4 @@
   console.log("People.js registered successfully ❤️");
 
 })();
-      
+   
