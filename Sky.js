@@ -1,6 +1,6 @@
 
 /* LITTLE WORLD ❤️
-   SKY.JS V8 — NATURAL OCCLUDED SUN
+   SKY.JS V9 — FIXED SKY DEPTH & NATURAL SUN
    REALISTIC DAY / NIGHT
    SUN • MOON • STARS • 3D CLOUDS
    Three.js r128 compatible
@@ -25,13 +25,13 @@ const clouds = [];
 let dayTime = 0.25;
 const DAY_DURATION = 600;
 
-/* SKY DOME */
+/* SKY DOME — DEPTH FIX */
 
 const skyMaterial = new T.MeshBasicMaterial({
   color: 0x83b9df,
   side: T.BackSide,
   depthWrite: false,
-  depthTest: false
+  depthTest: true
 });
 
 const skyDome = new T.Mesh(
@@ -40,6 +40,7 @@ const skyDome = new T.Mesh(
 );
 
 skyDome.name = "SkyDome";
+skyDome.renderOrder = -1000;
 sky.add(skyDome);
 
 /* CLOUDS */
@@ -197,7 +198,11 @@ const starMaterial = new T.PointsMaterial({
   depthWrite: false
 });
 
-const starPoints = new T.Points(starGeometry, starMaterial);
+const starPoints = new T.Points(
+  starGeometry,
+  starMaterial
+);
+
 sky.add(starPoints);
 
 /* LIGHTING */
@@ -229,20 +234,25 @@ moonLight.castShadow = false;
 let sceneFog = null;
 
 function updateDayNight() {
+
   const angle = dayTime * Math.PI * 2;
-  const daylight = Math.max(0, Math.sin(angle));
+
+  const daylight = Math.max(
+    0,
+    Math.sin(angle)
+  );
+
   const night = 1 - daylight;
 
   const sunX = Math.cos(angle) * 220;
   const sunY = Math.sin(angle) * 180;
   const sunZ = -220;
 
-  // Sun remains fixed in the world, never follows camera.
-  const visualY = 32 + daylight * 12;
+  /* VISIBLE SUN MATCHES REAL SUNLIGHT */
 
   sunGroup.position.set(
     sunX,
-    visualY,
+    sunY,
     sunZ
   );
 
@@ -257,9 +267,11 @@ function updateDayNight() {
   sunLight.intensity = 0.05 + daylight * 1.65;
   sunLight.visible = daylight > 0.01;
 
+  /* MOON */
+
   moon.position.set(
     -sunX,
-    -visualY,
+    -sunY,
     220
   );
 
@@ -268,12 +280,18 @@ function updateDayNight() {
   moonLight.intensity = night * 0.24;
   moonLight.visible = night > 0.2;
 
+  /* SKY LIGHT */
+
   skyLight.intensity = 0.55 + daylight * 0.85;
+
+  /* STARS */
 
   starMaterial.opacity = Math.max(
     0,
     (night - 0.25) * 0.9
   );
+
+  /* SKY COLOUR */
 
   const dayColor = new T.Color(0x83b9df);
   const sunsetColor = new T.Color(0xe99a68);
@@ -289,9 +307,14 @@ function updateDayNight() {
     daylight
   );
 
-  skyColor.lerp(sunsetColor, sunsetAmount * 0.35);
+  skyColor.lerp(
+    sunsetColor,
+    sunsetAmount * 0.35
+  );
 
   skyMaterial.color.copy(skyColor);
+
+  /* CLOUD LIGHT */
 
   cloudMaterial.color.setRGB(
     0.35 + daylight * 0.65,
@@ -307,6 +330,7 @@ function updateDayNight() {
 /* ADD SKY */
 
 function addSky(scene) {
+
   if (!scene || !scene.isScene) {
     console.error("Sky.js: Valid scene required");
     return;
@@ -336,6 +360,7 @@ function addSky(scene) {
 /* ANIMATION */
 
 function updateSky(delta) {
+
   if (!Number.isFinite(delta)) return;
 
   dayTime += delta / DAY_DURATION;
@@ -344,9 +369,10 @@ function updateSky(delta) {
     dayTime -= 1;
   }
 
-  clouds.forEach((cloud) => {
-    const i = clouds.indexOf(cloud);
-    cloud.position.x += delta * (1.5 + (i % 3) * 0.35);
+  clouds.forEach((cloud, i) => {
+
+    cloud.position.x +=
+      delta * (1.5 + (i % 3) * 0.35);
 
     if (cloud.position.x > 250) {
       cloud.position.x = -250;
@@ -366,7 +392,8 @@ window.LittleWorld.moonLight = moonLight;
 window.LittleWorld.addSky = addSky;
 window.LittleWorld.updateSky = updateSky;
 
-console.log("Little World: Natural Occluded Sky V8 loaded ❤️");
+console.log(
+  "Little World: Natural Sky V9 — Depth Fix loaded ❤️"
+);
 
 })();
-   
