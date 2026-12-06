@@ -1,9 +1,7 @@
 
 /* LITTLE WORLD ❤️
-   STAGE 1 — CITY OBJECTS V10
-   SMOOTH NATURAL ROUND TREES
-   DARK GREEN LEAVES
-   EXISTING TEXTURES AND POSITIONS PRESERVED
+   CITY OBJECTS V11
+   PARK REMOVED — CITY TREES AND OTHER OBJECTS PRESERVED
    Three.js r128 compatible
 */
 
@@ -88,12 +86,10 @@ loader.load(
       mat.color.set(0xffffff);
       mat.needsUpdate = true;
     });
-
-    console.log("V10 bark texture loaded");
   },
   undefined,
   function () {
-    console.error("V10 bark texture missing");
+    console.error("Bark texture missing");
   }
 );
 
@@ -109,12 +105,10 @@ loader.load(
       mat.map = map;
       mat.needsUpdate = true;
     });
-
-    console.log("V10 leaf texture loaded");
   },
   undefined,
   function () {
-    console.error("V10 leaf texture missing");
+    console.error("Leaf texture missing");
   }
 );
 
@@ -128,7 +122,6 @@ const lampMat = new T.MeshStandardMaterial({
   emissiveIntensity: 0.45
 });
 
-const woodMat = material(0x76583d);
 const tyreMat = material(0x17191c);
 
 const glassMat = new T.MeshStandardMaterial({
@@ -264,7 +257,7 @@ function createTree(x, z, scale) {
     tree.add(branch);
   }
 
-  /* SMOOTH DENSE LEAF CROWN */
+  /* LEAF CROWN */
 
   const crownParts = [
     [0, 5.25, 0, 1.05, 0.95, 1.0, leafMat],
@@ -435,30 +428,6 @@ function createStreetLight(x, z) {
   cityObjects.add(pole);
 
   return pole;
-}
-
-/* PARK BENCH */
-
-function createBench(x, z, rotation) {
-  const bench = new T.Group();
-  bench.name = "Park_Bench";
-
-  addBox(bench, 2.2, 0.16, 0.65,
-    woodMat, 0, 0.75, 0);
-
-  addBox(bench, 2.2, 0.85, 0.13,
-    woodMat, 0, 1.25, -0.28);
-
-  [-0.8, 0.8].forEach(function (side) {
-    addBox(bench, 0.12, 0.8, 0.12,
-      metalMat, side, 0.38, 0);
-  });
-
-  bench.position.set(x, -0.5, z);
-  bench.rotation.y = rotation || 0;
-
-  cityObjects.add(bench);
-  return bench;
 }
 
 /* PARKED CAR */
@@ -688,12 +657,7 @@ intersectionPositions.forEach(function (x) {
   createStreetLight(p[0], p[1]);
 });
 
-/* PARK BENCHES */
-
-createBench(-90, -90, 0);
-createBench(90, -90, Math.PI);
-createBench(-90, 90, Math.PI / 2);
-createBench(90, 90, -Math.PI / 2);
+/* PARK REMOVED — WILL BE ADDED LATER */
 
 /* PARKED CARS */
 
@@ -719,7 +683,7 @@ window.LittleWorld.addCityObjects = function (scene) {
   return true;
 };
 
-console.log("Little World CityObjects V10 loaded successfully ❤️");
+console.log("Little World CityObjects V11 loaded successfully ❤️");
 
 })();
    
