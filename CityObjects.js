@@ -1,6 +1,6 @@
 
 /* LITTLE WORLD ❤️
-   CITY OBJECTS V11
+   CITY OBJECTS V12 — MOBILE PERFORMANCE
    PARK REMOVED — CITY TREES AND OTHER OBJECTS PRESERVED
    Three.js r128 compatible
 */
@@ -34,7 +34,7 @@ function prepareTexture(texture) {
   texture.wrapS = T.RepeatWrapping;
   texture.wrapT = T.RepeatWrapping;
   texture.encoding = T.sRGBEncoding;
-  texture.anisotropy = 4;
+  texture.anisotropy = 2;
   texture.needsUpdate = true;
   return texture;
 }
@@ -59,7 +59,7 @@ const branchBarkMat = new T.MeshStandardMaterial({
   metalness: 0
 });
 
-/* DARK GREEN LEAVES */
+/* LEAVES */
 
 const leafMat = material(0x12351a, 1);
 const lightLeafMat = material(0x1d4822, 1);
@@ -139,8 +139,8 @@ function addBox(parent, w, h, d, mat, x, y, z) {
   );
 
   mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
   parent.add(mesh);
 
   return mesh;
@@ -177,7 +177,7 @@ function safeTreePosition(x, z) {
   };
 }
 
-/* NATURAL ROUND TREE */
+/* CITY TREE */
 
 function createTree(x, z, scale) {
   const s = scale || 1;
@@ -190,28 +190,26 @@ function createTree(x, z, scale) {
       0.18 * s,
       0.34 * s,
       4.7 * s,
-      10,
-      6
+      8,
+      4
     ),
     treeBarkMat
   );
 
   trunk.position.y = 2.35 * s;
-  trunk.castShadow = true;
-  trunk.receiveShadow = true;
   tree.add(trunk);
 
-  /* ROOTS */
+  /* ROOTS — REDUCED */
 
-  for (let i = 0; i < 5; i++) {
-    const a = i * Math.PI * 2 / 5;
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3;
 
     const root = new T.Mesh(
       new T.CylinderGeometry(
         0.025 * s,
         0.12 * s,
         0.9 * s,
-        6
+        5
       ),
       branchBarkMat
     );
@@ -224,22 +222,21 @@ function createTree(x, z, scale) {
 
     root.rotation.z = Math.cos(a) * 0.55;
     root.rotation.x = -Math.sin(a) * 0.55;
-    root.castShadow = true;
 
     tree.add(root);
   }
 
-  /* BRANCHES */
+  /* BRANCHES — REDUCED */
 
-  for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI * 2 / 6;
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3;
 
     const branch = new T.Mesh(
       new T.CylinderGeometry(
         0.025 * s,
         0.09 * s,
         1.9 * s,
-        6
+        5
       ),
       branchBarkMat
     );
@@ -252,7 +249,6 @@ function createTree(x, z, scale) {
 
     branch.rotation.z = -Math.cos(a) * 0.9;
     branch.rotation.x = Math.sin(a) * 0.9;
-    branch.castShadow = true;
 
     tree.add(branch);
   }
@@ -277,9 +273,12 @@ function createTree(x, z, scale) {
     [0.25, 5.55, -1.25, 0.60, 0.58, 0.62, leafMat]
   ];
 
-  crownParts.forEach(function (p, i) {
+  crownParts.filter(function (p, i) {
+    return i % 2 === 0;
+  }).forEach(function (p, i) {
+
     const crown = new T.Mesh(
-      new T.SphereGeometry(1, 16, 12),
+      new T.SphereGeometry(1, 10, 8),
       p[6]
     );
 
@@ -300,9 +299,6 @@ function createTree(x, z, scale) {
       i * 0.71,
       (i % 4) * 0.10
     );
-
-    crown.castShadow = true;
-    crown.receiveShadow = true;
 
     tree.add(crown);
   });
@@ -327,44 +323,42 @@ function createPalm(x, z, scale) {
       0.20 * s,
       0.34 * s,
       8 * s,
-      12,
-      8
+      8,
+      5
     ),
     palmBarkMat
   );
 
   trunk.position.y = 4 * s;
-  trunk.castShadow = true;
-  trunk.receiveShadow = true;
   palm.add(trunk);
 
-  /* TRUNK RINGS */
+  /* TRUNK RINGS — REDUCED */
 
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 6; i++) {
     const ring = new T.Mesh(
       new T.TorusGeometry(
         (0.23 - i * 0.003) * s,
         0.018 * s,
-        5,
-        10
+        4,
+        8
       ),
       branchBarkMat
     );
 
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = (0.55 + i * 0.45) * s;
+    ring.position.y = (0.55 + i * 0.95) * s;
 
     palm.add(ring);
   }
 
-  /* PALM FRONDS */
+  /* PALM FRONDS — REDUCED */
 
-  for (let i = 0; i < 12; i++) {
-    const angle = Math.PI * 2 * i / 12;
+  for (let i = 0; i < 7; i++) {
+    const angle = Math.PI * 2 * i / 7;
     const length = (5.0 + (i % 3) * 0.35) * s;
 
     const leaf = new T.Mesh(
-      new T.ConeGeometry(0.32 * s, length, 8, 2),
+      new T.ConeGeometry(0.32 * s, length, 6, 1),
       i % 3 === 0 ? freshLeafMat :
       i % 2 === 0 ? leafMat : lightLeafMat
     );
@@ -379,12 +373,11 @@ function createPalm(x, z, scale) {
     leaf.rotation.x = Math.sin(angle) * 1.05;
     leaf.rotation.y = angle + Math.PI / 2;
 
-    leaf.castShadow = true;
     palm.add(leaf);
   }
 
   const crown = new T.Mesh(
-    new T.SphereGeometry(0.32 * s, 10, 8),
+    new T.SphereGeometry(0.32 * s, 8, 6),
     darkLeafMat
   );
 
@@ -405,12 +398,11 @@ function createStreetLight(x, z) {
   pole.name = "Street_Light";
 
   const post = new T.Mesh(
-    new T.CylinderGeometry(0.09, 0.14, 7, 8),
+    new T.CylinderGeometry(0.09, 0.14, 7, 6),
     metalMat
   );
 
   post.position.y = 3.5;
-  post.castShadow = true;
   pole.add(post);
 
   addBox(pole, 1.4, 0.10, 0.10,
@@ -453,13 +445,12 @@ function createCar(x, z, color, rotation) {
   [-1.25, 1.25].forEach(function (wheelX) {
     [-1, 1].forEach(function (wheelZ) {
       const wheel = new T.Mesh(
-        new T.CylinderGeometry(0.42, 0.42, 0.22, 12),
+        new T.CylinderGeometry(0.42, 0.42, 0.22, 8),
         tyreMat
       );
 
       wheel.rotation.x = Math.PI / 2;
       wheel.position.set(wheelX, 0.48, wheelZ);
-      wheel.castShadow = true;
       car.add(wheel);
     });
   });
@@ -492,103 +483,47 @@ function createCar(x, z, color, rotation) {
 const signalHousingMat = material(0x20272b, 0.55);
 const signalPoleMat = material(0x343b40, 0.7);
 
-const redSignalMat = new T.MeshStandardMaterial({
-  color: 0xff1717,
-  emissive: 0x8b0000,
-  emissiveIntensity: 0.8,
-  roughness: 0.35
-});
-
-const yellowSignalMat = new T.MeshStandardMaterial({
-  color: 0xffc928,
-  emissive: 0x8b5700,
-  emissiveIntensity: 0.55,
-  roughness: 0.35
-});
-
-const greenSignalMat = new T.MeshStandardMaterial({
-  color: 0x19e65b,
-  emissive: 0x006b20,
-  emissiveIntensity: 0.8,
-  roughness: 0.35
-});
-
-const inactiveRedMat = material(0x501c1c, 0.4);
-const inactiveYellowMat = material(0x59451a, 0.4);
-const inactiveGreenMat = material(0x17452a, 0.4);
-
-/* TRAFFIC SIGNAL */
+/* LIGHTWEIGHT TRAFFIC SIGNAL */
 
 function createTrafficLight(x, z, rotation, activeColor) {
   const signal = new T.Group();
   signal.name = "Traffic_Light";
 
   const pole = new T.Mesh(
-    new T.CylinderGeometry(0.09, 0.13, 4.8, 10),
+    new T.CylinderGeometry(0.09, 0.13, 4.8, 6),
     signalPoleMat
   );
 
   pole.position.y = 1.9;
-  pole.castShadow = true;
   signal.add(pole);
 
-  const base = new T.Mesh(
-    new T.CylinderGeometry(0.22, 0.25, 0.22, 12),
-    signalPoleMat
+  const housing = new T.Mesh(
+    new T.BoxGeometry(0.72, 1.75, 0.42),
+    signalHousingMat
   );
 
-  base.position.y = 0.11;
-  signal.add(base);
+  housing.position.y = 4.15;
+  signal.add(housing);
 
-  addBox(signal, 0.78, 1.85, 0.48,
-    signalHousingMat, 0, 4.15, 0);
-
-  addBox(signal, 0.9, 0.10, 0.58,
-    signalPoleMat, 0, 5.12, 0);
-
-  const lensData = [
-    {
-      y: 4.72,
-      active: "red",
-      activeMat: redSignalMat,
-      inactiveMat: inactiveRedMat
-    },
-    {
-      y: 4.15,
-      active: "yellow",
-      activeMat: yellowSignalMat,
-      inactiveMat: inactiveYellowMat
-    },
-    {
-      y: 3.58,
-      active: "green",
-      activeMat: greenSignalMat,
-      inactiveMat: inactiveGreenMat
-    }
+  const lamps = [
+    { y: 4.68, color: 0xff1717, active: "red" },
+    { y: 4.15, color: 0xffc928, active: "yellow" },
+    { y: 3.62, color: 0x19e65b, active: "green" }
   ];
 
-  lensData.forEach(function (lens) {
-    const rim = new T.Mesh(
-      new T.CylinderGeometry(0.23, 0.23, 0.07, 20),
-      signalPoleMat
+  lamps.forEach(function (lamp) {
+    const lens = new T.Mesh(
+      new T.SphereGeometry(0.145, 8, 6),
+      new T.MeshBasicMaterial({
+        color: activeColor === lamp.active
+          ? lamp.color
+          : 0x303638
+      })
     );
 
-    rim.rotation.x = Math.PI / 2;
-    rim.position.set(0, lens.y, 0.28);
-    signal.add(rim);
-
-    const glass = new T.Mesh(
-      new T.SphereGeometry(0.17, 16, 12),
-      activeColor === lens.active ?
-        lens.activeMat : lens.inactiveMat
-    );
-
-    glass.position.set(0, lens.y, 0.34);
-    signal.add(glass);
+    lens.position.set(0, lamp.y, 0.235);
+    signal.add(lens);
   });
-
-  addBox(signal, 0.82, 0.10, 0.24,
-    signalHousingMat, 0, 5.00, 0.30);
 
   signal.position.set(x, -0.5, z);
   signal.rotation.y = rotation || 0;
@@ -683,7 +618,7 @@ window.LittleWorld.addCityObjects = function (scene) {
   return true;
 };
 
-console.log("Little World CityObjects V11 loaded successfully ❤️");
+console.log("Little World CityObjects V12 Mobile Performance loaded ❤️");
 
 })();
    
