@@ -1,15 +1,14 @@
 
 /* LITTLE WORLD ❤️
-   REALISTIC CITY ROADS — V4 DARK ASPHALT
+   OPTIMIZED REALISTIC CITY ROADS — V5
    Three.js r128 compatible
-   Poly Haven Asphalt 04 — 2K
+   Same road layout, fewer draw calls
 */
 
 (function () {
 "use strict";
 
 const T = window.THREE;
-
 if (!T) {
   console.error("Roads.js: Three.js not loaded");
   return;
@@ -18,9 +17,7 @@ if (!T) {
 window.LittleWorld = window.LittleWorld || {};
 
 const roads = new T.Group();
-roads.name = "LittleWorld_RealisticRoads";
-
-/* MATERIALS */
+roads.name = "LittleWorld_OptimizedRoads";
 
 const curbMat = new T.MeshStandardMaterial({
   color: 0xaaa99f,
@@ -46,50 +43,39 @@ const jointMat = new T.MeshBasicMaterial({
   color: 0x77786f
 });
 
-/* FALLBACK ASPHALT */
+/* ASPHALT TEXTURE */
 
 function createFallbackAsphalt() {
   const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 128;
+  canvas.height = 128;
 
   const ctx = canvas.getContext("2d");
-
   ctx.fillStyle = "#25282c";
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 128, 128);
 
-  for (let i = 0; i < 6500; i++) {
+  for (let i = 0; i < 1800; i++) {
     const shade = Math.floor(30 + Math.random() * 30);
-    const size = 0.5 + Math.random() * 1.4;
-
     ctx.fillStyle = "rgb(" + shade + "," +
       shade + "," + (shade + 2) + ")";
-
     ctx.fillRect(
-      Math.random() * 256,
-      Math.random() * 256,
-      size,
-      size
+      Math.random() * 128,
+      Math.random() * 128,
+      1,
+      1
     );
   }
 
   const texture = new T.CanvasTexture(canvas);
-
   texture.wrapS = T.RepeatWrapping;
   texture.wrapT = T.RepeatWrapping;
   texture.repeat.set(12, 2);
-
+  texture.anisotropy = 1;
   return texture;
 }
 
-/* DARK POLY HAVEN ASPHALT */
-
-const asphaltTexture = createFallbackAsphalt();
-
-asphaltTexture.anisotropy = 4;
-
 const asphaltMat = new T.MeshStandardMaterial({
-  map: asphaltTexture,
+  map: createFallbackAsphalt(),
   color: 0x777777,
   roughness: 1,
   metalness: 0
@@ -99,53 +85,65 @@ const asphaltLoader = new T.TextureLoader();
 
 asphaltLoader.load(
   "./asphalt_04_diff_2k.jpg?v=2",
-
   function (texture) {
     texture.wrapS = T.RepeatWrapping;
     texture.wrapT = T.RepeatWrapping;
     texture.repeat.set(12, 2);
-    texture.anisotropy = 4;
+    texture.anisotropy = 1;
 
     if (T.sRGBEncoding !== undefined) {
       texture.encoding = T.sRGBEncoding;
     }
 
     asphaltMat.map = texture;
-
-    /* Dark charcoal road appearance */
-    asphaltMat.color.setHex(0x777777);
-    asphaltMat.roughness = 1;
-    asphaltMat.metalness = 0;
     asphaltMat.needsUpdate = true;
-
-    console.log("Poly Haven Dark Asphalt loaded!");
   },
-
   undefined,
-
-  function (error) {
-    console.error(
-      "Asphalt texture failed. Using dark fallback.",
-      error
-    );
+  function () {
+    console.log("Using fallback asphalt texture");
   }
 );
 
-/* HELPERS */
+/* PLANE INSTANCING
+   Hundreds of markings are drawn in batches.
+*/
+
+const planeGeometry = new T.PlaneGeometry(1, 1);
+const batches = {};
+const MAX_INSTANCES = 1000;
+const dummy = new T.Object3D();
 
 function addPlane(width, depth, x, z, y, material) {
-  const mesh = new T.Mesh(
-    new T.PlaneGeometry(width, depth),
-    material
-  );
+  const key = material.uuid;
 
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(x, y, z);
-  mesh.receiveShadow = true;
-  mesh.castShadow = false;
+  if (!batches[key]) {
+    batches[key] = {
+      mesh: new T.InstancedMesh(
+        planeGeometry,
+        material,
+        MAX_INSTANCES
+      ),
+      used: 0
+    };
+    batches[key].mesh.name = "RoadPlaneBatch";
+    batches[key].mesh.castShadow = false;
+    batches[key].mesh.receiveShadow = false;
+  }
 
-  roads.add(mesh);
-  return mesh;
+  const batch = batches[key];
+
+  if (batch.used >= MAX_INSTANCES) {
+    console.warn("Road plane batch capacity reached");
+    return;
+  }
+
+  dummy.position.set(x, y, z);
+  dummy.rotation.set(-Math.PI / 2, 0, 0);
+  dummy.scale.set(width, depth, 1);
+  dummy.updateMatrix();
+
+  batch.mesh.setMatrixAt(batch.used, dummy.matrix);
+  batch.used++;
 }
 
 function addBox(width, height, depth, x, y, z, material) {
@@ -155,9 +153,8 @@ function addBox(width, height, depth, x, y, z, material) {
   );
 
   mesh.position.set(x, y, z);
-  mesh.receiveShadow = true;
   mesh.castShadow = false;
-
+  mesh.receiveShadow = false;
   roads.add(mesh);
   return mesh;
 }
@@ -170,30 +167,22 @@ const ROAD_LEVEL = -0.235;
 
 function createRoadX(z) {
   addPlane(
-    ROAD_LENGTH,
-    ROAD_WIDTH,
-    0,
-    z,
-    ROAD_LEVEL,
-    asphaltMat
+    ROAD_LENGTH, ROAD_WIDTH,
+    0, z, ROAD_LEVEL, asphaltMat
   );
 }
 
 function createRoadZ(x) {
   addPlane(
-    ROAD_WIDTH,
-    ROAD_LENGTH,
-    x,
-    0,
-    ROAD_LEVEL,
-    asphaltMat
+    ROAD_WIDTH, ROAD_LENGTH,
+    x, 0, ROAD_LEVEL, asphaltMat
   );
 }
 
 [-60, 0, 60].forEach(createRoadX);
 [-60, 0, 60].forEach(createRoadZ);
 
-/* RAISED CURBS */
+/* CURBS AND SIDEWALKS */
 
 function createCurbsX(z) {
   [-1, 1].forEach(function (side) {
@@ -205,10 +194,9 @@ function createCurbsX(z) {
     );
 
     addPlane(
-      ROAD_LENGTH, 2.0,
+      ROAD_LENGTH, 2,
       0, z + side * 8.2,
-      -0.205,
-      sidewalkMat
+      -0.205, sidewalkMat
     );
   });
 }
@@ -223,10 +211,9 @@ function createCurbsZ(x) {
     );
 
     addPlane(
-      2.0, ROAD_LENGTH,
+      2, ROAD_LENGTH,
       x + side * 8.2, 0,
-      -0.205,
-      sidewalkMat
+      -0.205, sidewalkMat
     );
   });
 }
@@ -240,9 +227,7 @@ function createCurbsZ(x) {
   [-0.18, 0.18].forEach(function (offset) {
     addPlane(
       ROAD_LENGTH, 0.13,
-      0, z + offset,
-      -0.218,
-      yellowMat
+      0, z + offset, -0.218, yellowMat
     );
   });
 });
@@ -251,9 +236,7 @@ function createCurbsZ(x) {
   [-0.18, 0.18].forEach(function (offset) {
     addPlane(
       0.13, ROAD_LENGTH,
-      x + offset, 0,
-      -0.218,
-      yellowMat
+      x + offset, 0, -0.218, yellowMat
     );
   });
 });
@@ -264,9 +247,7 @@ function createCurbsZ(x) {
   [-6.35, 6.35].forEach(function (offset) {
     addPlane(
       ROAD_LENGTH, 0.10,
-      0, z + offset,
-      -0.217,
-      whiteMat
+      0, z + offset, -0.217, whiteMat
     );
   });
 });
@@ -275,9 +256,7 @@ function createCurbsZ(x) {
   [-6.35, 6.35].forEach(function (offset) {
     addPlane(
       0.10, ROAD_LENGTH,
-      x + offset, 0,
-      -0.217,
-      whiteMat
+      x + offset, 0, -0.217, whiteMat
     );
   });
 });
@@ -289,9 +268,7 @@ function createCurbsZ(x) {
     for (let x = -174; x <= 174; x += 12) {
       addPlane(
         5.5, 0.11,
-        x, z + offset,
-        -0.216,
-        whiteMat
+        x, z + offset, -0.216, whiteMat
       );
     }
   });
@@ -302,9 +279,7 @@ function createCurbsZ(x) {
     for (let z = -174; z <= 174; z += 12) {
       addPlane(
         0.11, 5.5,
-        x + offset, z,
-        -0.216,
-        whiteMat
+        x + offset, z, -0.216, whiteMat
       );
     }
   });
@@ -316,10 +291,7 @@ function createCrossingX(x, z) {
   for (let i = -5; i <= 5; i++) {
     addPlane(
       0.65, 11.5,
-      x + i * 1.15,
-      z,
-      -0.207,
-      whiteMat
+      x + i * 1.15, z, -0.207, whiteMat
     );
   }
 }
@@ -328,10 +300,7 @@ function createCrossingZ(x, z) {
   for (let i = -5; i <= 5; i++) {
     addPlane(
       11.5, 0.65,
-      x,
-      z + i * 1.15,
-      -0.207,
-      whiteMat
+      x, z + i * 1.15, -0.207, whiteMat
     );
   }
 }
@@ -340,22 +309,19 @@ function createCrossingZ(x, z) {
   [-60, 0, 60].forEach(function (z) {
     createCrossingX(x - 10, z);
     createCrossingX(x + 10, z);
-
     createCrossingZ(x, z - 10);
     createCrossingZ(x, z + 10);
   });
 });
 
-/* SIDEWALK PAVEMENT JOINTS */
+/* SIDEWALK JOINTS */
 
 [-60, 0, 60].forEach(function (z) {
   [-1, 1].forEach(function (side) {
     for (let x = -168; x <= 168; x += 12) {
       addPlane(
         0.035, 1.85,
-        x, z + side * 8.2,
-        -0.203,
-        jointMat
+        x, z + side * 8.2, -0.203, jointMat
       );
     }
   });
@@ -366,12 +332,19 @@ function createCrossingZ(x, z) {
     for (let z = -168; z <= 168; z += 12) {
       addPlane(
         1.85, 0.035,
-        x + side * 8.2, z,
-        -0.203,
-        jointMat
+        x + side * 8.2, z, -0.203, jointMat
       );
     }
   });
+});
+
+/* FINALIZE BATCHES */
+
+Object.keys(batches).forEach(function (key) {
+  const batch = batches[key];
+  batch.mesh.count = batch.used;
+  batch.mesh.instanceMatrix.needsUpdate = true;
+  roads.add(batch.mesh);
 });
 
 /* EXPORT */
@@ -391,7 +364,7 @@ window.LittleWorld.addRoads = function (scene) {
   return true;
 };
 
-console.log("Little World Realistic Roads V4 loaded successfully");
+console.log("Little World Optimized Roads V5 loaded");
 
 })();
    
