@@ -1,6 +1,6 @@
 
 /* LITTLE WORLD ❤️
-   SKY.JS V13 — MOBILE PERFORMANCE
+   SKY.JS V14 — NIGHT LIGHTING FIX
    Three.js r128 compatible
 */
 
@@ -231,7 +231,7 @@ const moon = new T.Mesh(
 moon.name = "Moon";
 sky.add(moon);
 
-/* STARS — REDUCED */
+/* STARS */
 
 const starGeometry = new T.BufferGeometry();
 const starPositions = [];
@@ -277,7 +277,7 @@ const sunLight = new T.DirectionalLight(0xffe1ad, 1.65);
 sunLight.position.set(-30, 180, -220);
 sunLight.castShadow = false;
 
-const moonLight = new T.DirectionalLight(0x9bbcff, 0.15);
+const moonLight = new T.DirectionalLight(0x9bbcff, 0.30);
 moonLight.position.set(0, -100, 100);
 moonLight.castShadow = false;
 
@@ -306,10 +306,11 @@ function updateDayNight() {
   moon.visible = night > 0.45;
 
   moonLight.position.copy(moon.position);
-  moonLight.intensity = night * 0.24;
+  moonLight.intensity = night * 0.30;
   moonLight.visible = night > 0.2;
 
-  skyLight.intensity = 0.55 + daylight * 0.85;
+  /* Slightly brighter night ambient light */
+  skyLight.intensity = 0.68 + daylight * 0.72;
 
   starMaterial.opacity = Math.max(
     0,
@@ -392,7 +393,7 @@ window.LittleWorld.moonLight = moonLight;
 window.LittleWorld.addSky = addSky;
 window.LittleWorld.updateSky = updateSky;
 
-console.log("Little World: Sky V13 Mobile Performance loaded ❤️");
+console.log("Little World: Sky V14 Night Lighting Fix loaded ❤️");
 
 })();
- 
+   
