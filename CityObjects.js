@@ -1,7 +1,6 @@
 
 /* LITTLE WORLD ❤️
-   CITY OBJECTS V12 — MOBILE PERFORMANCE
-   PARK REMOVED — CITY TREES AND OTHER OBJECTS PRESERVED
+   CITY OBJECTS V13 — TREE LIGHTING & TEXTURE FIX
    Three.js r128 compatible
 */
 
@@ -30,11 +29,16 @@ function material(color, roughness) {
 
 const loader = new T.TextureLoader();
 
+/* TEXTURE QUALITY */
+
 function prepareTexture(texture) {
   texture.wrapS = T.RepeatWrapping;
   texture.wrapT = T.RepeatWrapping;
   texture.encoding = T.sRGBEncoding;
-  texture.anisotropy = 2;
+  texture.generateMipmaps = true;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.magFilter = T.LinearFilter;
+  texture.anisotropy = 4;
   texture.needsUpdate = true;
   return texture;
 }
@@ -59,12 +63,39 @@ const branchBarkMat = new T.MeshStandardMaterial({
   metalness: 0
 });
 
-/* LEAVES */
+/* NATURAL GREEN LEAVES — NIGHT VISIBILITY */
 
-const leafMat = material(0x12351a, 1);
-const lightLeafMat = material(0x1d4822, 1);
-const freshLeafMat = material(0x315d2c, 1);
-const darkLeafMat = material(0x0d2914, 1);
+const leafMat = new T.MeshStandardMaterial({
+  color: 0x397d32,
+  roughness: 0.9,
+  metalness: 0,
+  emissive: 0x102b08,
+  emissiveIntensity: 0.22
+});
+
+const lightLeafMat = new T.MeshStandardMaterial({
+  color: 0x579b3d,
+  roughness: 0.9,
+  metalness: 0,
+  emissive: 0x17380b,
+  emissiveIntensity: 0.22
+});
+
+const freshLeafMat = new T.MeshStandardMaterial({
+  color: 0x68a94a,
+  roughness: 0.9,
+  metalness: 0,
+  emissive: 0x183b0b,
+  emissiveIntensity: 0.22
+});
+
+const darkLeafMat = new T.MeshStandardMaterial({
+  color: 0x285c27,
+  roughness: 0.9,
+  metalness: 0,
+  emissive: 0x102b08,
+  emissiveIntensity: 0.22
+});
 
 const leafMaterials = [
   leafMat,
@@ -199,7 +230,7 @@ function createTree(x, z, scale) {
   trunk.position.y = 2.35 * s;
   tree.add(trunk);
 
-  /* ROOTS — REDUCED */
+  /* ROOTS */
 
   for (let i = 0; i < 3; i++) {
     const a = i * Math.PI * 2 / 3;
@@ -226,7 +257,7 @@ function createTree(x, z, scale) {
     tree.add(root);
   }
 
-  /* BRANCHES — REDUCED */
+  /* BRANCHES */
 
   for (let i = 0; i < 3; i++) {
     const a = i * Math.PI * 2 / 3;
@@ -332,7 +363,7 @@ function createPalm(x, z, scale) {
   trunk.position.y = 4 * s;
   palm.add(trunk);
 
-  /* TRUNK RINGS — REDUCED */
+  /* TRUNK RINGS */
 
   for (let i = 0; i < 6; i++) {
     const ring = new T.Mesh(
@@ -351,7 +382,7 @@ function createPalm(x, z, scale) {
     palm.add(ring);
   }
 
-  /* PALM FRONDS — REDUCED */
+  /* PALM FRONDS */
 
   for (let i = 0; i < 7; i++) {
     const angle = Math.PI * 2 * i / 7;
@@ -483,7 +514,7 @@ function createCar(x, z, color, rotation) {
 const signalHousingMat = material(0x20272b, 0.55);
 const signalPoleMat = material(0x343b40, 0.7);
 
-/* LIGHTWEIGHT TRAFFIC SIGNAL */
+/* TRAFFIC SIGNAL */
 
 function createTrafficLight(x, z, rotation, activeColor) {
   const signal = new T.Group();
@@ -545,7 +576,7 @@ intersectionPositions.forEach(function (x) {
   });
 });
 
-/* CITY TREES — POSITIONS PRESERVED */
+/* CITY TREES — ORIGINAL POSITIONS */
 
 [
   [-42, -28, 1.1],
@@ -566,7 +597,7 @@ intersectionPositions.forEach(function (x) {
   createTree(p[0], p[1], p[2]);
 });
 
-/* PALM TREES — POSITIONS PRESERVED */
+/* PALM TREES — ORIGINAL POSITIONS */
 
 [
   [-32, -22], [-20, 45],
@@ -618,7 +649,7 @@ window.LittleWorld.addCityObjects = function (scene) {
   return true;
 };
 
-console.log("Little World CityObjects V12 Mobile Performance loaded ❤️");
+console.log("Little World CityObjects V13 Tree Lighting Fix loaded ❤️");
 
 })();
    
