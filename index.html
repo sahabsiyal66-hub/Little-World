@@ -67,8 +67,6 @@ canvas{
  z-index:2;
 }
 
-/* CSS LANDSCAPE FALLBACK */
-
 html.force-landscape,
 html.force-landscape body{
  width:100%;
@@ -105,17 +103,20 @@ html.force-landscape canvas{
 
 <div id="brand">LITTLE WORLD ❤️</div>
 
-<!-- GAME MODULES -->
+<!-- GAME MODULES: ORDER IMPORTANT -->
 
 <script src="three.min.js"></script>
 <script src="GLTFLoader.js"></script>
-<script src="Roads.js"></script>
+
+<script src="Roads.js?v=5"></script>
 <script src="Buildings.js?v=101"></script>
 <script src="Sky.js?v=15"></script>
 <script src="Ground.js?v=35"></script>
 <script src="CityObjects.js?v=16"></script>
-<script src="People.js?v=1"></script>
-<script src="World.js"></script>
+
+<!-- PEOPLE V5 MUST LOAD BEFORE WORLD.JS -->
+<script src="People.js?v=5"></script>
+<script src="World.js?v=5"></script>
 
 <script>
 (function(){
@@ -131,14 +132,11 @@ function errorMessage(message){
  console.error(message);
 }
 
-/* LANDSCAPE DIMENSIONS AND CSS FALLBACK */
-
 function isPortrait(){
  return window.innerHeight>window.innerWidth;
 }
 
 function updateOrientationMode(){
-
  const portrait=isPortrait();
 
  if(portrait){
@@ -151,7 +149,6 @@ function updateOrientationMode(){
 }
 
 function getGameSize(){
-
  if(isPortrait()){
   return {
    width:window.innerHeight,
@@ -165,17 +162,12 @@ function getGameSize(){
  };
 }
 
-/* CORRECT TOUCH COORDINATES FOR ROTATED SCREEN */
-
 function getPointerPosition(e){
-
  if(document.documentElement.classList.contains("force-landscape")){
-
   return {
    x:e.clientY,
    y:window.innerWidth-e.clientX
   };
-
  }
 
  return {
@@ -198,18 +190,12 @@ if(!T.GLTFLoader){
  return;
 }
 
-/* APPLY LANDSCAPE FALLBACK */
-
 updateOrientationMode();
-
-/* SCENE */
 
 const scene=new T.Scene();
 
 scene.background=new T.Color(0x91b9d2);
 scene.fog=new T.Fog(0x91b9d2,210,430);
-
-/* CAMERA */
 
 const initialSize=getGameSize();
 
@@ -227,7 +213,6 @@ let theta=0;
 let phi=1.17;
 
 function updateCamera(){
-
  phi=Math.max(0.48,Math.min(1.48,phi));
  radius=Math.max(18,Math.min(105,radius));
 
@@ -239,8 +224,6 @@ function updateCamera(){
 
  camera.lookAt(target);
 }
-
-/* HIGH RESOLUTION MOBILE RENDERER */
 
 const renderer=new T.WebGLRenderer({
  antialias:true,
@@ -275,12 +258,9 @@ if(T.SRGBColorSpace!==undefined && "outputColorSpace" in renderer){
 
 document.body.appendChild(renderer.domElement);
 
-/* WORLD */
+/* WORLD INITIALIZATION */
 
-if(
- !window.LittleWorld ||
- !window.LittleWorld.World
-){
+if(!window.LittleWorld || !window.LittleWorld.World){
  errorMessage("World.js load nahi hui");
  return;
 }
@@ -288,11 +268,15 @@ if(
 const ready=window.LittleWorld.World.initialize(scene);
 
 if(!ready){
- errorMessage("World modules mein error hai");
+ const status=window.LittleWorld.World.getStatus();
+ errorMessage(
+  "World modules error: " +
+  (status.error || "Unknown module error")
+ );
  return;
 }
 
-/* TEXTURE FILTERING AND MIPMAPS */
+/* TEXTURE FILTERING */
 
 const maxAnisotropy=Math.min(
  renderer.capabilities.getMaxAnisotropy(),
@@ -300,7 +284,6 @@ const maxAnisotropy=Math.min(
 );
 
 scene.traverse(object=>{
-
  if(!object.isMesh || !object.material)return;
 
  const materials=Array.isArray(object.material)
@@ -308,7 +291,6 @@ scene.traverse(object=>{
   : [object.material];
 
  materials.forEach(material=>{
-
   if(!material)return;
 
   [
@@ -319,7 +301,6 @@ scene.traverse(object=>{
    "aoMap",
    "emissiveMap"
   ].forEach(key=>{
-
    const texture=material[key];
 
    if(!texture || !texture.isTexture)return;
@@ -343,7 +324,6 @@ let oldY=0;
 let oldDistance=0;
 
 function distance(){
-
  const p=[...pointers.values()];
 
  if(p.length<2)return 0;
@@ -355,7 +335,6 @@ function distance(){
 }
 
 canvas.addEventListener("pointerdown",e=>{
-
  e.preventDefault();
 
  const pos=getPointerPosition(e);
@@ -376,7 +355,6 @@ canvas.addEventListener("pointerdown",e=>{
 });
 
 canvas.addEventListener("pointermove",e=>{
-
  if(!pointers.has(e.pointerId))return;
 
  e.preventDefault();
@@ -389,7 +367,6 @@ canvas.addEventListener("pointermove",e=>{
  });
 
  if(pointers.size===1){
-
   theta-=(pos.x-oldX)*0.005;
   phi+=(pos.y-oldY)*0.004;
 
@@ -399,7 +376,6 @@ canvas.addEventListener("pointermove",e=>{
   updateCamera();
 
  }else if(pointers.size===2){
-
   const d=distance();
 
   radius-=(d-oldDistance)*0.07;
@@ -410,11 +386,9 @@ canvas.addEventListener("pointermove",e=>{
 });
 
 function pointerEnd(e){
-
  pointers.delete(e.pointerId);
 
  if(pointers.size===1){
-
   const p=[...pointers.values()][0];
 
   oldX=p.x;
@@ -425,10 +399,9 @@ function pointerEnd(e){
 canvas.addEventListener("pointerup",pointerEnd);
 canvas.addEventListener("pointercancel",pointerEnd);
 
-/* RESIZE AND ORIENTATION */
+/* RESIZE */
 
 function resize(){
-
  updateOrientationMode();
 
  const size=getGameSize();
@@ -451,35 +424,27 @@ window.addEventListener("orientationchange",()=>{
  setTimeout(resize,250);
 });
 
-/* FULLSCREEN + LANDSCAPE LOCK */
+/* FULLSCREEN AND LANDSCAPE */
 
 startButton.addEventListener("click",async()=>{
-
  startButton.disabled=true;
  startButton.textContent="ENTERING WORLD...";
 
  try{
-
   if(!document.fullscreenElement &&
      document.documentElement.requestFullscreen){
-
    await document.documentElement.requestFullscreen();
   }
-
  }catch(e){
-  console.log("Fullscreen unavailable; CSS fallback active");
+  console.log("Fullscreen unavailable");
  }
 
  try{
-
-  if(screen.orientation &&
-     screen.orientation.lock){
-
+  if(screen.orientation && screen.orientation.lock){
    await screen.orientation.lock("landscape");
   }
-
  }catch(e){
-  console.log("Orientation lock unavailable; CSS fallback active");
+  console.log("Orientation lock unavailable");
  }
 
  resize();
@@ -489,7 +454,7 @@ startButton.addEventListener("click",async()=>{
  startButton.textContent="START GAME";
 });
 
-/* PERFORMANCE CONTROL */
+/* ANIMATION */
 
 const FPS_LIMIT=60;
 const FRAME_INTERVAL=1000/FPS_LIMIT;
@@ -501,10 +466,7 @@ const SKY_UPDATE_INTERVAL=0.10;
 
 const clock=new T.Clock();
 
-/* MAIN ANIMATION */
-
 function animate(time){
-
  requestAnimationFrame(animate);
 
  if(time-lastFrame<FRAME_INTERVAL)return;
@@ -519,16 +481,14 @@ function animate(time){
  skyTimer+=delta;
 
  if(skyTimer>=SKY_UPDATE_INTERVAL){
-
   window.LittleWorld.World.update(skyTimer);
-
   skyTimer=0;
  }
 
  renderer.render(scene,camera);
 }
 
-/* INITIALIZE */
+/* START */
 
 updateCamera();
 resize();
@@ -539,13 +499,12 @@ loading.style.display="none";
 startScreen.style.display="flex";
 
 }catch(e){
-
  errorMessage("Game error: "+e.message);
-
 }
 
 })();
 </script>
 
 </body>
-</html>
+ </html>
+ 
