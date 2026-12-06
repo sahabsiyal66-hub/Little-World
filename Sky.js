@@ -1,8 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   SKY.JS V11 — SUN VISIBILITY FIX
+   SKY.JS V12 — SUN CAMERA VISIBILITY FIX
    Three.js r128 compatible
-   Atmospheric Sky • Natural Sun • Moon • Stars • Clouds
+   Atmospheric Sky • Sun • Moon • Stars • Clouds
 */
 
 (function () {
@@ -29,7 +29,7 @@ const DAY_DURATION = 600;
 const sunPosition = new T.Vector3();
 const skyUp = new T.Vector3(0, 1, 0);
 
-/* ATMOSPHERIC SKY SHADER */
+/* SKY SHADER UNIFORMS */
 
 const skyUniforms = {
   sunPosition: { value: sunPosition.clone() },
@@ -39,6 +39,8 @@ const skyUniforms = {
   mieDirectionalG: { value: 0.8 },
   up: { value: skyUp.clone() }
 };
+
+/* VERTEX SHADER */
 
 const vertexShader = `
 uniform vec3 sunPosition;
@@ -51,19 +53,24 @@ varying vec3 vWorldPosition;
 varying vec3 vSunDirection;
 
 void main() {
-  vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+
+  vec4 worldPosition =
+    modelMatrix * vec4(position, 1.0);
 
   vWorldPosition = worldPosition.xyz;
 
-  gl_Position = projectionMatrix *
-                modelViewMatrix *
-                vec4(position, 1.0);
+  gl_Position =
+    projectionMatrix *
+    modelViewMatrix *
+    vec4(position, 1.0);
 
   gl_Position.z = gl_Position.w;
 
   vSunDirection = normalize(sunPosition);
 }
 `;
+
+/* FRAGMENT SHADER */
 
 const fragmentShader = `
 uniform vec3 sunPosition;
@@ -84,8 +91,11 @@ float rayleighPhase(float cosTheta) {
 }
 
 float hgPhase(float cosTheta, float g) {
+
   float g2 = g * g;
-  float d = 1.0 - 2.0 * g * cosTheta + g2;
+
+  float d =
+    1.0 - 2.0 * g * cosTheta + g2;
 
   return 0.07957747154594767 *
          (1.0 - g2) /
@@ -107,14 +117,23 @@ void main() {
     sunHeight
   );
 
-  vec3 dayTop = vec3(0.12, 0.38, 0.72);
-  vec3 dayHorizon = vec3(0.68, 0.82, 0.94);
+  vec3 dayTop =
+    vec3(0.12, 0.38, 0.72);
 
-  vec3 sunsetTop = vec3(0.20, 0.27, 0.46);
-  vec3 sunsetHorizon = vec3(0.95, 0.48, 0.23);
+  vec3 dayHorizon =
+    vec3(0.68, 0.82, 0.94);
 
-  vec3 nightTop = vec3(0.008, 0.018, 0.055);
-  vec3 nightHorizon = vec3(0.025, 0.045, 0.085);
+  vec3 sunsetTop =
+    vec3(0.20, 0.27, 0.46);
+
+  vec3 sunsetHorizon =
+    vec3(0.95, 0.48, 0.23);
+
+  vec3 nightTop =
+    vec3(0.008, 0.018, 0.055);
+
+  vec3 nightHorizon =
+    vec3(0.025, 0.045, 0.085);
 
   float horizon = smoothstep(
     -0.08,
@@ -141,7 +160,11 @@ void main() {
   );
 
   float sunsetAmount = 1.0 -
-    smoothstep(0.15, 0.65, abs(sunHeight));
+    smoothstep(
+      0.15,
+      0.65,
+      abs(sunHeight)
+    );
 
   vec3 skyColor = mix(
     nightColor,
@@ -160,26 +183,31 @@ void main() {
     normalize(sunPosition)
   );
 
-  float rayleigh = rayleighPhase(sunDot);
-  float mie = hgPhase(sunDot, mieDirectionalG);
+  float rayleighValue =
+    rayleighPhase(sunDot);
+
+  float mieValue =
+    hgPhase(sunDot, mieDirectionalG);
 
   float atmosphere = exp(
     -max(0.0, 1.0 - direction.y) *
     (0.8 + turbidity * 0.025)
   );
 
-  skyColor += vec3(0.10, 0.17, 0.25) *
-              rayleigh *
-              atmosphere *
-              daylight;
+  skyColor +=
+    vec3(0.10, 0.17, 0.25) *
+    rayleighValue *
+    atmosphere *
+    daylight;
 
-  skyColor += vec3(0.16, 0.09, 0.035) *
-              mie *
-              atmosphere *
-              daylight *
-              0.10;
+  skyColor +=
+    vec3(0.16, 0.09, 0.035) *
+    mieValue *
+    atmosphere *
+    daylight *
+    0.10;
 
-  /* SUN VISIBILITY FIX */
+  /* SUN VISIBILITY */
 
   float sunVisible = smoothstep(
     -0.08,
@@ -198,19 +226,23 @@ void main() {
     32.0
   );
 
-  skyColor += vec3(1.0, 0.78, 0.43) *
-              sunDisc *
-              sunVisible *
-              2.0;
+  skyColor +=
+    vec3(1.0, 0.78, 0.43) *
+    sunDisc *
+    sunVisible *
+    2.0;
 
-  skyColor += vec3(1.0, 0.48, 0.18) *
-              sunGlow *
-              sunVisible *
-              0.18;
+  skyColor +=
+    vec3(1.0, 0.48, 0.18) *
+    sunGlow *
+    sunVisible *
+    0.18;
 
   gl_FragColor = vec4(skyColor, 1.0);
 }
 `;
+
+/* SKY MATERIAL */
 
 const skyMaterial = new T.ShaderMaterial({
   uniforms: skyUniforms,
@@ -250,11 +282,12 @@ function createCloud(x, y, z, scale) {
 
   parts.forEach(p => {
 
-    const material = new T.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 1,
-      metalness: 0
-    });
+    const material =
+      new T.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 1,
+        metalness: 0
+      });
 
     cloudMaterials.push(material);
 
@@ -318,16 +351,24 @@ for (let i = 0; i < 450; i++) {
   const theta = Math.random() * Math.PI * 2;
   const phi = Math.random() * Math.PI;
 
-  const x = 300 * Math.sin(phi) * Math.cos(theta);
-  const y = 300 * Math.cos(phi);
-  const z = 300 * Math.sin(phi) * Math.sin(theta);
+  const x =
+    300 * Math.sin(phi) * Math.cos(theta);
+
+  const y =
+    300 * Math.cos(phi);
+
+  const z =
+    300 * Math.sin(phi) * Math.sin(theta);
 
   starPositions.push(x, y, z);
 }
 
 starGeometry.setAttribute(
   "position",
-  new T.Float32BufferAttribute(starPositions, 3)
+  new T.Float32BufferAttribute(
+    starPositions,
+    3
+  )
 );
 
 const starMaterial = new T.PointsMaterial({
@@ -387,16 +428,28 @@ function updateDayNight() {
   const night = 1 - daylight;
 
   const sunX = Math.cos(angle) * 220;
-  const sunY = Math.sin(angle) * 180;
+
+  /* CAMERA VISIBILITY CORRECTION */
+
+  const sunY = Math.sin(angle) * 35;
+
   const sunZ = -220;
 
-  sunPosition.set(sunX, sunY, sunZ);
+  sunPosition.set(
+    sunX,
+    sunY,
+    sunZ
+  );
 
-  skyUniforms.sunPosition.value.copy(sunPosition);
+  skyUniforms.sunPosition.value.copy(
+    sunPosition
+  );
 
   sunLight.position.copy(sunPosition);
 
-  sunLight.intensity = 0.05 + daylight * 1.65;
+  sunLight.intensity =
+    0.05 + daylight * 1.65;
+
   sunLight.visible = daylight > 0.01;
 
   /* MOON */
@@ -410,12 +463,14 @@ function updateDayNight() {
   moon.visible = night > 0.45;
 
   moonLight.position.copy(moon.position);
+
   moonLight.intensity = night * 0.24;
   moonLight.visible = night > 0.2;
 
   /* SKY LIGHT */
 
-  skyLight.intensity = 0.55 + daylight * 0.85;
+  skyLight.intensity =
+    0.55 + daylight * 0.85;
 
   /* STARS */
 
@@ -428,7 +483,8 @@ function updateDayNight() {
 
   cloudMaterials.forEach(material => {
 
-    const brightness = 0.35 + daylight * 0.65;
+    const brightness =
+      0.35 + daylight * 0.65;
 
     material.color.setRGB(
       brightness,
@@ -516,8 +572,8 @@ window.LittleWorld.addSky = addSky;
 window.LittleWorld.updateSky = updateSky;
 
 console.log(
-  "Little World: Atmospheric Sky V11 — Sun Visibility Fix loaded ❤️"
+  "Little World: Sky V12 — Camera Visibility Fix loaded ❤️"
 );
 
 })();
- 
+   
