@@ -1,9 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   SKY.JS V10 — ATMOSPHERIC SKY
+   SKY.JS V11 — SUN VISIBILITY FIX
    Three.js r128 compatible
-   Shader sky • Natural sun • Moon • Stars • Clouds
-   Far-depth rendering for correct building occlusion
+   Atmospheric Sky • Natural Sun • Moon • Stars • Clouds
 */
 
 (function () {
@@ -30,7 +29,7 @@ const DAY_DURATION = 600;
 const sunPosition = new T.Vector3();
 const skyUp = new T.Vector3(0, 1, 0);
 
-/* OFFICIAL-STYLE ATMOSPHERIC SKY SHADER */
+/* ATMOSPHERIC SKY SHADER */
 
 const skyUniforms = {
   sunPosition: { value: sunPosition.clone() },
@@ -60,7 +59,6 @@ void main() {
                 modelViewMatrix *
                 vec4(position, 1.0);
 
-  // Sky ko camera ke far depth par render karo.
   gl_Position.z = gl_Position.w;
 
   vSunDirection = normalize(sunPosition);
@@ -157,7 +155,6 @@ void main() {
     sunsetAmount * daylight * 0.75
   );
 
-  // Atmospheric Rayleigh scattering.
   float sunDot = dot(
     direction,
     normalize(sunPosition)
@@ -182,10 +179,11 @@ void main() {
               daylight *
               0.10;
 
-  // Natural sun disc, drawn inside the sky shader.
+  /* SUN VISIBILITY FIX */
+
   float sunVisible = smoothstep(
-    0.90,
-    0.98,
+    -0.08,
+    0.08,
     sunHeight
   );
 
@@ -518,8 +516,8 @@ window.LittleWorld.addSky = addSky;
 window.LittleWorld.updateSky = updateSky;
 
 console.log(
-  "Little World: Atmospheric Sky V10 loaded ❤️"
+  "Little World: Atmospheric Sky V11 — Sun Visibility Fix loaded ❤️"
 );
 
 })();
-   
+ 
