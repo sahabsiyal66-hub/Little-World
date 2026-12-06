@@ -26,7 +26,8 @@ const World = {
     { name: "Ground", add: "addGround" },
     { name: "Roads", add: "addRoads" },
     { name: "Buildings", add: "addBuildings" },
-    { name: "CityObjects", add: "addCityObjects" }
+    { name: "CityObjects", add: "addCityObjects" },
+    { name: "People", add: "addPeople" }
   ],
 
   findFunction: function (module) {
@@ -135,11 +136,15 @@ const World = {
 
     if (typeof api.updateSky === "function") {
       api.updateSky(delta);
-      return;
+    } else if (
+      api.sky &&
+      typeof api.sky.updateSky === "function"
+    ) {
+      api.sky.updateSky(delta);
     }
 
-    if (api.sky && typeof api.sky.updateSky === "function") {
-      api.sky.updateSky(delta);
+    if (typeof api.updatePeople === "function") {
+      api.updatePeople(delta);
     }
   },
 
@@ -163,4 +168,3 @@ api.World = World;
 console.log("Little World World Manager loaded successfully ❤️");
 
 })();
-       
