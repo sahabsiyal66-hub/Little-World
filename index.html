@@ -9,38 +9,88 @@
 
 <style>
 *{box-sizing:border-box}
+
 html,body{
- margin:0;width:100%;height:100%;overflow:hidden;
- background:#83b9df;touch-action:none;
+ margin:0;
+ width:100%;
+ height:100%;
+ overflow:hidden;
+ background:#83b9df;
+ touch-action:none;
 }
-canvas{display:block;width:100%;height:100%}
+
+body{
+ position:relative;
+}
+
+canvas{
+ display:block;
+ width:100%;
+ height:100%;
+}
+
 #loading,#startScreen{
- position:fixed;inset:0;display:flex;align-items:center;
- justify-content:center;flex-direction:column;
- background:#17232d;color:white;font-family:Arial;
- text-align:center;z-index:10;padding:20px;
+ position:fixed;
+ inset:0;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ flex-direction:column;
+ background:#17232d;
+ color:white;
+ font-family:Arial;
+ text-align:center;
+ z-index:10;
+ padding:20px;
 }
+
 #startScreen{display:none}
 #startScreen h1{letter-spacing:3px}
+
 #startButton{
- padding:14px 30px;border:0;border-radius:25px;
- background:#d7b36b;font-weight:bold;
+ padding:14px 30px;
+ border:0;
+ border-radius:25px;
+ background:#d7b36b;
+ font-weight:bold;
+ font-size:16px;
 }
+
 #brand{
- position:fixed;top:12px;left:0;right:0;
- text-align:center;color:white;font:bold 17px Arial;
- text-shadow:0 2px 8px #000;pointer-events:none;
+ position:fixed;
+ top:12px;
+ left:0;
+ right:0;
+ text-align:center;
+ color:white;
+ font:bold 17px Arial;
+ text-shadow:0 2px 8px #000;
+ pointer-events:none;
  z-index:2;
 }
-#rotateNotice{
- display:none;position:fixed;inset:0;z-index:20;
- background:#17232d;color:white;
- align-items:center;justify-content:center;
- flex-direction:column;text-align:center;
- font: bold 20px Arial;padding:25px;
+
+/* CSS LANDSCAPE FALLBACK */
+
+html.force-landscape,
+html.force-landscape body{
+ width:100%;
+ height:100%;
+ overflow:hidden;
 }
-@media (orientation:portrait){
- #rotateNotice{display:flex}
+
+html.force-landscape body{
+ position:fixed;
+ width:100vh;
+ height:100vw;
+ left:50%;
+ top:50%;
+ transform:translate(-50%,-50%) rotate(90deg);
+ transform-origin:center center;
+}
+
+html.force-landscape canvas{
+ width:100%;
+ height:100%;
 }
 </style>
 </head>
@@ -51,14 +101,8 @@ canvas{display:block;width:100%;height:100%}
 
 <div id="startScreen">
  <h1>LITTLE WORLD ❤️</h1>
- <p>Your world is ready.<br>Rotate your phone horizontally.</p>
+ <p>Your world is ready.<br>Tap below to enter your world.</p>
  <button id="startButton">START GAME</button>
-</div>
-
-<div id="rotateNotice">
- <div style="font-size:48px">📱 ↻</div>
- <p>Please rotate your phone horizontally</p>
- <small>Little World is designed for Landscape mode</small>
 </div>
 
 <div id="brand">LITTLE WORLD ❤️</div>
@@ -67,9 +111,9 @@ canvas{display:block;width:100%;height:100%}
 <script src="GLTFLoader.js"></script>
 <script src="Roads.js"></script>
 <script src="Buildings.js?v=101"></script>
-<script src="Sky.js"></script>
+<script src="Sky.js?v=15"></script>
 <script src="Ground.js?v=34"></script>
-<script src="CityObjects.js"></script>
+<script src="CityObjects.js?v=14"></script>
 <script src="World.js"></script>
 
 <script>
@@ -86,6 +130,59 @@ function errorMessage(message){
  console.error(message);
 }
 
+/* LANDSCAPE DIMENSIONS AND CSS FALLBACK */
+
+function isPortrait(){
+ return window.innerHeight>window.innerWidth;
+}
+
+function updateOrientationMode(){
+
+ const portrait=isPortrait();
+
+ if(portrait){
+  document.documentElement.classList.add("force-landscape");
+ }else{
+  document.documentElement.classList.remove("force-landscape");
+ }
+
+ return portrait;
+}
+
+function getGameSize(){
+
+ if(isPortrait()){
+  return {
+   width:window.innerHeight,
+   height:window.innerWidth
+  };
+ }
+
+ return {
+  width:window.innerWidth,
+  height:window.innerHeight
+ };
+}
+
+/* CORRECT TOUCH COORDINATES FOR ROTATED SCREEN */
+
+function getPointerPosition(e){
+
+ if(document.documentElement.classList.contains("force-landscape")){
+
+  return {
+   x:e.clientY,
+   y:window.innerWidth-e.clientX
+  };
+
+ }
+
+ return {
+  x:e.clientX,
+  y:e.clientY
+ };
+}
+
 try{
 
 const T=window.THREE;
@@ -100,6 +197,10 @@ if(!T.GLTFLoader){
  return;
 }
 
+/* APPLY LANDSCAPE FALLBACK */
+
+updateOrientationMode();
+
 /* SCENE */
 
 const scene=new T.Scene();
@@ -109,10 +210,12 @@ scene.fog=new T.Fog(0x91b9d2,210,430);
 
 /* CAMERA */
 
+const initialSize=getGameSize();
+
 const camera=new T.PerspectiveCamera(
  62,
- window.innerWidth/window.innerHeight,
- 0.1,
+ initialSize.width/initialSize.height,
+ 0.5,
  700
 );
 
@@ -136,26 +239,25 @@ function updateCamera(){
  camera.lookAt(target);
 }
 
-/* MOBILE RENDERER WITH ANTI-ALIASING */
+/* HIGH RESOLUTION MOBILE RENDERER */
 
 const renderer=new T.WebGLRenderer({
  antialias:true,
  alpha:false,
- powerPreference:"low-power"
+ powerPreference:"high-performance"
 });
-
-/* Balanced resolution for Android phones */
 
 const mobilePixelRatio=Math.min(
  window.devicePixelRatio||1,
- 1
+ 2
 );
 
 renderer.setPixelRatio(mobilePixelRatio);
 
 renderer.setSize(
- window.innerWidth,
- window.innerHeight
+ initialSize.width,
+ initialSize.height,
+ false
 );
 
 renderer.shadowMap.enabled=false;
@@ -208,8 +310,14 @@ scene.traverse(object=>{
 
   if(!material)return;
 
-  ["map","normalMap","roughnessMap","metalnessMap","aoMap","emissiveMap"]
-  .forEach(key=>{
+  [
+   "map",
+   "normalMap",
+   "roughnessMap",
+   "metalnessMap",
+   "aoMap",
+   "emissiveMap"
+  ].forEach(key=>{
 
    const texture=material[key];
 
@@ -249,14 +357,16 @@ canvas.addEventListener("pointerdown",e=>{
 
  e.preventDefault();
 
+ const pos=getPointerPosition(e);
+
  pointers.set(e.pointerId,{
-  x:e.clientX,
-  y:e.clientY
+  x:pos.x,
+  y:pos.y
  });
 
  if(pointers.size===1){
-  oldX=e.clientX;
-  oldY=e.clientY;
+  oldX=pos.x;
+  oldY=pos.y;
  }
 
  if(pointers.size===2){
@@ -270,18 +380,20 @@ canvas.addEventListener("pointermove",e=>{
 
  e.preventDefault();
 
+ const pos=getPointerPosition(e);
+
  pointers.set(e.pointerId,{
-  x:e.clientX,
-  y:e.clientY
+  x:pos.x,
+  y:pos.y
  });
 
  if(pointers.size===1){
 
-  theta-=(e.clientX-oldX)*0.005;
-  phi+=(e.clientY-oldY)*0.004;
+  theta-=(pos.x-oldX)*0.005;
+  phi+=(pos.y-oldY)*0.004;
 
-  oldX=e.clientX;
-  oldY=e.clientY;
+  oldX=pos.x;
+  oldY=pos.y;
 
   updateCamera();
 
@@ -312,54 +424,73 @@ function pointerEnd(e){
 canvas.addEventListener("pointerup",pointerEnd);
 canvas.addEventListener("pointercancel",pointerEnd);
 
-/* RESIZE AND CAMERA ASPECT */
+/* RESIZE AND ORIENTATION */
 
 function resize(){
 
- const width=window.innerWidth;
- const height=window.innerHeight;
+ updateOrientationMode();
 
- if(width<=0 || height<=0)return;
+ const size=getGameSize();
 
- camera.aspect=width/height;
+ if(size.width<=0 || size.height<=0)return;
+
+ camera.aspect=size.width/size.height;
  camera.updateProjectionMatrix();
 
- renderer.setSize(width,height);
+ renderer.setSize(
+  size.width,
+  size.height,
+  false
+ );
 }
 
 window.addEventListener("resize",resize);
+
 window.addEventListener("orientationchange",()=>{
  setTimeout(resize,250);
 });
 
-/* START GAME */
+/* FULLSCREEN + LANDSCAPE LOCK */
 
 startButton.addEventListener("click",async()=>{
 
+ startButton.disabled=true;
+ startButton.textContent="ENTERING WORLD...";
+
  try{
 
-  if(document.documentElement.requestFullscreen){
+  if(!document.fullscreenElement &&
+     document.documentElement.requestFullscreen){
+
    await document.documentElement.requestFullscreen();
   }
 
- }catch(e){}
+ }catch(e){
+  console.log("Fullscreen unavailable; CSS fallback active");
+ }
 
  try{
 
-  if(screen.orientation && screen.orientation.lock){
+  if(screen.orientation &&
+     screen.orientation.lock){
+
    await screen.orientation.lock("landscape");
   }
 
- }catch(e){}
+ }catch(e){
+  console.log("Orientation lock unavailable; CSS fallback active");
+ }
 
  resize();
 
  startScreen.style.display="none";
+ startButton.disabled=false;
+ startButton.textContent="START GAME";
 });
 
 /* PERFORMANCE CONTROL */
 
-const FPS_LIMIT=30;
+const FPS_LIMIT=60;
 const FRAME_INTERVAL=1000/FPS_LIMIT;
 
 let lastFrame=0;
