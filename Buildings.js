@@ -1,243 +1,68 @@
+  // Distinct architectural treatments.
+  if (style === 0 || style === 4) {
+    // Projecting balconies with solid base and metal-look rail.
+    for (let f = 1; f < floors; f++) {
+      const y = 1.1 + f * floorH;
 
-/* LITTLE WORLD ❤️
-   BUILDINGS.JS — CITY BUILDINGS V8
-   Three.js r128 compatible
-   Realistic Concrete Floor Worn 001
-   Dark natural concrete + roughness map
-   Original city layout preserved
-*/
-
-(function () {
-"use strict";
-
-const T = window.THREE;
-if (!T) {
-  console.error("Buildings.js: Three.js not loaded");
-  return;
-}
-
-const api = window.LittleWorld = window.LittleWorld || {};
-const city = new T.Group();
-city.name = "LittleWorld_CityBuildings";
-
-// ======================================
-// CONCRETE TEXTURES
-// ======================================
-
-const loader = new T.TextureLoader();
-
-const concreteDiff = loader.load(
-  "./concrete_floor_worn_001_diff_2k.jpg?v=1"
-);
-
-const concreteRough = loader.load(
-  "./concrete_floor_worn_001_rough_2k.jpg?v=1"
-);
-
-concreteDiff.wrapS = T.RepeatWrapping;
-concreteDiff.wrapT = T.RepeatWrapping;
-concreteDiff.repeat.set(2, 2);
-
-concreteRough.wrapS = T.RepeatWrapping;
-concreteRough.wrapT = T.RepeatWrapping;
-concreteRough.repeat.set(2, 2);
-
-if (T.sRGBEncoding !== undefined) {
-  concreteDiff.encoding = T.sRGBEncoding;
-}
-
-const concreteMaterials = [];
-
-function concrete(color = 0xb9b5ad) {
-  const material = new T.MeshStandardMaterial({
-    color: color,
-    map: concreteDiff,
-    roughnessMap: concreteRough,
-    roughness: 1,
-    metalness: 0
-  });
-
-  concreteMaterials.push(material);
-  return material;
-}
-
-const mat = (color, roughness = 0.85, metalness = 0) =>
-  new T.MeshStandardMaterial({ color, roughness, metalness });
-
-const M = {
-  cream: concrete(0xb9b5ad),
-  white: mat(0xf0eee8),
-  grey: concrete(0x858585),
-  dark: mat(0x30343a),
-  glass: new T.MeshStandardMaterial({
-    color: 0x6d9eae,
-    roughness: 0.2,
-    metalness: 0.35,
-    transparent: true,
-    opacity: 0.72
-  }),
-  blue: mat(0x477c9e),
-  red: mat(0xa94b42),
-  yellow: mat(0xd6ad58),
-  green: mat(0x547b5b),
-  gold: mat(0xc6a04c, 0.35, 0.65),
-  stone: concrete(0xa9a49b),
-  black: mat(0x202329)
-};
-
-// ======================================
-// BASIC OBJECT HELPERS
-// ======================================
-
-function box(parent, w, h, d, material, x, y, z) {
-  const mesh = new T.Mesh(
-    new T.BoxGeometry(w, h, d),
-    material
-  );
-
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-function cylinder(parent, r1, r2, h, material, x, y, z) {
-  const mesh = new T.Mesh(
-    new T.CylinderGeometry(r1, r2, h, 12),
-    material
-  );
-
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-// ======================================
-// SHOP AND BUILDING SIGNS
-// ======================================
-
-function makeTextTexture(text, options = {}) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 256;
-
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = options.background || "#242a30";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.strokeStyle = options.border || "#d6b45e";
-  ctx.lineWidth = 12;
-  ctx.strokeRect(8, 8, 1008, 240);
-
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = options.color || "#ffffff";
-  ctx.font = "bold 76px Arial";
-
-  let label = text;
-
-  if (label.length > 19) {
-    ctx.font = "bold 54px Arial";
-  }
-
-  if (label.length > 25) {
-    ctx.font = "bold 43px Arial";
-  }
-
-  ctx.fillText(label, 512, 128, 950);
-
-  const texture = new T.CanvasTexture(canvas);
-
-  if (T.sRGBEncoding !== undefined) {
-    texture.encoding = T.sRGBEncoding;
-  }
-
-  return texture;
-}
-
-function sign(parent, text, x, y, z, width, options = {}) {
-  box(
-    parent,
-    width + 0.5,
-    3.2,
-    0.45,
-    M.dark,
-    x, y, z
-  );
-
-  const board = new T.Mesh(
-    new T.PlaneGeometry(width, 2.8),
-    new T.MeshBasicMaterial({
-      map: makeTextTexture(text, options)
-    })
-  );
-
-  board.position.set(x, y, z + 0.24);
-  parent.add(board);
-}
-
-function windowPanel(parent, x, y, z, w = 2.2, h = 2.5) {
-  box(parent, w + 0.22, h + 0.22, 0.18,
-      M.dark, x, y, z);
-
-  box(parent, w, h, 0.12,
-      M.glass, x, y, z + 0.12);
-
-  box(parent, 0.09, h, 0.08,
-      M.white, x, y, z + 0.2);
-
-  box(parent, w, 0.09, 0.08,
-      M.white, x, y, z + 0.2);
-}
-
-// ======================================
-// RESIDENTIAL BUILDINGS
-// ======================================
-
-function addGenericBuilding(x, z, index) {
-  const group = new T.Group();
-  group.position.set(x, 0, z);
-
-  const colors = [
-    0xb9b5ad, 0xb5b9ba, 0xbdb5a9,
-    0xaeb5b3, 0xc0bbb1, 0xb5aaa0,
-    0xb9bab5, 0xb5b9bd
-  ];
-
-  const wall = concrete(colors[index % colors.length]);
-
-  const width = 10 + (index % 3);
-  const depth = 10;
-  const floors = 2 + (index % 5);
-  const height = floors * 3.1;
-
-  box(group, width, height, depth,
-      wall, 0, height / 2, 0);
-
-  box(group, width + 0.5, 0.35, depth + 0.5,
-      M.stone, 0, height + 0.15, 0);
-
-  for (let floor = 0; floor < floors; floor++) {
-    const y = 1.7 + floor * 3.1;
-
-    for (let col = 0; col < 3; col++) {
-      const wx = -width / 2 + 2.1 + col * ((width - 3) / 2);
-
-      windowPanel(
-        group, wx, y, depth / 2 + 0.1, 1.55, 1.8
-      );
+      for (const bx of [-width * 0.27, width * 0.27]) {
+        box(group, 2.65, 0.18, 1.15, trim, bx, y, depth / 2 + 0.62);
+        box(group, 2.65, 0.12, 0.12, accent, bx, y + 0.62, depth / 2 + 1.12);
+        box(group, 0.12, 0.72, 0.12, accent, bx - 1.25, y + 0.34, depth / 2 + 1.12);
+        box(group, 0.12, 0.72, 0.12, accent, bx + 1.25, y + 0.34, depth / 2 + 1.12);
+      }
+    }
+  } else if (style === 1 || style === 6) {
+    // Vertical facade fins and a strong central feature strip.
+    for (const fx of [-width / 2 + 0.35, 0, width / 2 - 0.35]) {
+      box(group, 0.28, height, 0.32, accent, fx, height / 2 + 0.35, depth / 2 + 0.22);
     }
 
-    if (floor > 0 && index % 2 === 0) {
-      box(group, width + 0.5, 0.18, 1.0,
-          M.stone, 0, floor * 3.1, depth / 2 + 0.35);
-    }
+    box(group, width * 0.34, 0.22, 0.38, trim, 0, height - 0.55, depth / 2 + 0.25);
+
+  } else if (style === 2 || style === 7) {
+    // Recessed-looking entrance portal and upper decorative band.
+    box(group, 2.5, 3.0, 0.28, accent, 0, 1.85, depth / 2 + 0.22);
+    box(group, 1.75, 2.55, 0.12, glass, 0, 1.7, depth / 2 + 0.4);
+    box(group, width + 0.65, 0.32, 0.55, accent, 0, height - 0.15, depth / 2 + 0.12);
+
+  } else {
+    // Modern ground-floor shopfront / lobby glazing.
+    box(group, width * 0.68, 2.45, 0.16, accent, 0, 1.85, depth / 2 + 0.18);
+    box(group, width * 0.63, 2.18, 0.12, glass, 0, 1.85, depth / 2 + 0.29);
+    box(group, width * 0.7, 0.18, 1.0, trim, 0, 3.25, depth / 2 + 0.48);
   }
 
-  box(group, 1.5, 2.6, 0.2,
-      M.dark, 0, 1.3, depth / 2 + 0.12);
+  // Main entrance and steps.
+  box(group, 1.45, 2.45, 0.2, accent, 0, 1.58, depth / 2 + 0.18);
+  box(group, 1.2, 2.2, 0.12, mat(0x343b40, 0.5), 0, 1.5, depth / 2 + 0.3);
+  box(group, 2.25, 0.18, 1.0, trim, 0, 0.18, depth / 2 + 0.48);
+
+  // Roof profile varies by style: parapet, pitched cap, or rooftop penthouse.
+  if (style === 2 || style === 5) {
+    box(group, width + 0.7, 0.5, depth + 0.7,
+        accent, 0, height + 0.78, 0);
+    box(group, width * 0.62, 1.45, depth * 0.58,
+        wall, 0, height + 1.7, -0.2);
+    box(group, width * 0.66, 0.2, depth * 0.62,
+        trim, 0, height + 2.48, -0.2);
+  } else {
+    box(group, width + 0.55, 0.7, 0.35,
+        accent, 0, height + 0.8, depth / 2 - 0.12);
+    box(group, 0.35, 0.7, depth + 0.45,
+        accent, -width / 2 + 0.12, height + 0.8, 0);
+    box(group, 0.35, 0.7, depth + 0.45,
+        accent, width / 2 - 0.12, height + 0.8, 0);
+    box(group, width + 0.55, 0.7, 0.35,
+        accent, 0, height + 0.8, -depth / 2 + 0.12);
+  }
+
+  // Small rooftop water tank / service equipment.
+  if (index % 3 === 0) {
+    box(group, 1.7, 1.25, 1.7, mat(0x777e80), width * 0.25,
+        height + 1.15, -depth * 0.2);
+    cylinder(group, 0.18, 0.18, 0.65, accent,
+        width * 0.25, height + 2.05, -depth * 0.2);
+  }
 
   city.add(group);
 }
@@ -387,9 +212,221 @@ function addSiyalHouse(x, z) {
       royal, 0, 1.0, 12.5);
 
   city.add(group);
+            }  // Distinct architectural treatments.
+  if (style === 0 || style === 4) {
+    // Projecting balconies with solid base and metal-look rail.
+    for (let f = 1; f < floors; f++) {
+      const y = 1.1 + f * floorH;
+
+      for (const bx of [-width * 0.27, width * 0.27]) {
+        box(group, 2.65, 0.18, 1.15, trim, bx, y, depth / 2 + 0.62);
+        box(group, 2.65, 0.12, 0.12, accent, bx, y + 0.62, depth / 2 + 1.12);
+        box(group, 0.12, 0.72, 0.12, accent, bx - 1.25, y + 0.34, depth / 2 + 1.12);
+        box(group, 0.12, 0.72, 0.12, accent, bx + 1.25, y + 0.34, depth / 2 + 1.12);
+      }
+    }
+  } else if (style === 1 || style === 6) {
+    // Vertical facade fins and a strong central feature strip.
+    for (const fx of [-width / 2 + 0.35, 0, width / 2 - 0.35]) {
+      box(group, 0.28, height, 0.32, accent, fx, height / 2 + 0.35, depth / 2 + 0.22);
+    }
+
+    box(group, width * 0.34, 0.22, 0.38, trim, 0, height - 0.55, depth / 2 + 0.25);
+
+  } else if (style === 2 || style === 7) {
+    // Recessed-looking entrance portal and upper decorative band.
+    box(group, 2.5, 3.0, 0.28, accent, 0, 1.85, depth / 2 + 0.22);
+    box(group, 1.75, 2.55, 0.12, glass, 0, 1.7, depth / 2 + 0.4);
+    box(group, width + 0.65, 0.32, 0.55, accent, 0, height - 0.15, depth / 2 + 0.12);
+
+  } else {
+    // Modern ground-floor shopfront / lobby glazing.
+    box(group, width * 0.68, 2.45, 0.16, accent, 0, 1.85, depth / 2 + 0.18);
+    box(group, width * 0.63, 2.18, 0.12, glass, 0, 1.85, depth / 2 + 0.29);
+    box(group, width * 0.7, 0.18, 1.0, trim, 0, 3.25, depth / 2 + 0.48);
+  }
+
+  // Main entrance and steps.
+  box(group, 1.45, 2.45, 0.2, accent, 0, 1.58, depth / 2 + 0.18);
+  box(group, 1.2, 2.2, 0.12, mat(0x343b40, 0.5), 0, 1.5, depth / 2 + 0.3);
+  box(group, 2.25, 0.18, 1.0, trim, 0, 0.18, depth / 2 + 0.48);
+
+  // Roof profile varies by style: parapet, pitched cap, or rooftop penthouse.
+  if (style === 2 || style === 5) {
+    box(group, width + 0.7, 0.5, depth + 0.7,
+        accent, 0, height + 0.78, 0);
+    box(group, width * 0.62, 1.45, depth * 0.58,
+        wall, 0, height + 1.7, -0.2);
+    box(group, width * 0.66, 0.2, depth * 0.62,
+        trim, 0, height + 2.48, -0.2);
+  } else {
+    box(group, width + 0.55, 0.7, 0.35,
+        accent, 0, height + 0.8, depth / 2 - 0.12);
+    box(group, 0.35, 0.7, depth + 0.45,
+        accent, -width / 2 + 0.12, height + 0.8, 0);
+    box(group, 0.35, 0.7, depth + 0.45,
+        accent, width / 2 - 0.12, height + 0.8, 0);
+    box(group, width + 0.55, 0.7, 0.35,
+        accent, 0, height + 0.8, -depth / 2 + 0.12);
+  }
+
+  // Small rooftop water tank / service equipment.
+  if (index % 3 === 0) {
+    box(group, 1.7, 1.25, 1.7, mat(0x777e80), width * 0.25,
+        height + 1.15, -depth * 0.2);
+    cylinder(group, 0.18, 0.18, 0.65, accent,
+        width * 0.25, height + 2.05, -depth * 0.2);
+  }
+
+  city.add(group);
 }
 
 // ======================================
+// SHOPS
+// ======================================
+
+function addShop(x, z, name, style = 0) {
+  const group = new T.Group();
+  group.position.set(x, 0, z);
+
+  const wallColors = [
+    0xbeb8ad, 0xb8bdc0, 0xbdb2a8,
+    0xb5bfbd, 0xbcbab2, 0xbab0a5
+  ];
+
+  const wall = concrete(wallColors[style % wallColors.length]);
+
+  const width = 14;
+  const depth = 10;
+  const height = 8;
+
+  box(group, width, height, depth,
+      wall, 0, height / 2, 0);
+
+  box(group, width + 0.4, 0.35, depth + 0.4,
+      M.dark, 0, height + 0.15, 0);
+
+  const signColors = [
+    "#263d53", "#472c27", "#315d54",
+    "#633c48", "#344c6a", "#4d4a35"
+  ];
+
+  sign(group, name, 0, 6.7, depth / 2 + 0.25,
+       13.3, {
+         background: signColors[style % signColors.length],
+         color: "#ffffff",
+         border: "#e4c16c"
+       });
+
+  box(group, 8.8, 3.4, 0.18,
+      M.dark, -1.7, 2.15, depth / 2 + 0.12);
+
+  box(group, 8.45, 3.05, 0.12,
+      M.glass, -1.7, 2.15, depth / 2 + 0.24);
+
+  box(group, 1.6, 3.3, 0.22,
+      M.dark, 4.9, 1.85, depth / 2 + 0.15);
+
+  box(group, 1.35, 3.05, 0.12,
+      M.glass, 4.9, 1.85, depth / 2 + 0.27);
+
+  box(group, 10.5, 0.25, 1.2,
+      M.stone, -0.5, 0.15, depth / 2 + 0.7);
+
+  const awningColor = [
+    0x315c86, 0x9a493d, 0x3e806d,
+    0x873f52, 0x4c638b, 0x9a7440
+  ][style % 6];
+
+  box(group, 14.2, 0.35, 1.3,
+      mat(awningColor), 0, 4.2, depth / 2 + 0.65);
+
+  windowPanel(group, -3.7, 5.1, depth / 2 + 0.1, 2.2, 1.3);
+  windowPanel(group, 0, 5.1, depth / 2 + 0.1, 2.2, 1.3);
+  windowPanel(group, 3.7, 5.1, depth / 2 + 0.1, 2.2, 1.3);
+
+  city.add(group);
+}
+
+// ======================================
+// SIYAL HOUSE
+// ======================================
+
+function addSiyalHouse(x, z) {
+  const group = new T.Group();
+  group.position.set(x, 0, z);
+
+  const cream = concrete(0xbcb3a4);
+  const royal = mat(0x9c7a43, 0.35, 0.45);
+
+  box(group, 18, 9, 14,
+      cream, 0, 4.5, 0);
+
+  box(group, 19, 0.5, 15,
+      royal, 0, 9.1, 0);
+
+  box(group, 5, 7, 12,
+      M.white, -11.5, 3.5, 0);
+
+  box(group, 5, 7, 12,
+      M.white, 11.5, 3.5, 0);
+
+  box(group, 5, 6, 0.7,
+      royal, 0, 3, 7.1);
+
+  box(group, 2.3, 4.5, 0.8,
+      M.dark, 0, 2.25, 7.55);
+
+  for (const px of [-7, -3.5, 3.5, 7]) {
+    cylinder(group, 0.48, 0.62, 6,
+        M.white, px, 3, 7.35);
+
+    cylinder(group, 0.75, 0.75, 0.35,
+        royal, px, 6.1, 7.35);
+
+    cylinder(group, 0.75, 0.75, 0.35,
+        royal, px, 0.2, 7.35);
+  }
+
+  for (const px of [-6, 0, 6]) {
+    windowPanel(group, px, 6.8, 7.12, 2.5, 2.4);
+  }
+
+  box(group, 7, 0.45, 4,
+      royal, 0, 9.7, 0);
+
+  cylinder(group, 1.0, 0.5, 2.0,
+      royal, 0, 11, 0);
+
+  sign(group, "SIYAL HOUSE", 0, 12.2, 7.6,
+       16, {
+         background: "#33251b",
+         color: "#ffe6a3",
+         border: "#d8b45e"
+       });
+
+  box(group, 23, 0.18, 5,
+      mat(0x58734a), 0, 0.05, 11.5);
+
+  box(group, 7, 0.16, 12,
+      mat(0xaaa69d), 0, 0.12, 16);
+
+  for (const px of [-11, 11]) {
+    box(group, 1.4, 4.5, 1.4,
+        royal, px, 2.25, 17);
+
+    box(group, 2, 0.5, 2,
+        M.white, px, 4.6, 17);
+  }
+
+  cylinder(group, 2.2, 2.5, 0.5,
+      M.stone, 0, 0.35, 12.5);
+
+  cylinder(group, 0.55, 0.8, 1.2,
+      royal, 0, 1.0, 12.5);
+
+  city.add(group);
+      }// ======================================
 // MALL
 // ======================================
 
@@ -589,10 +626,14 @@ function addBuildings(scene) {
 
   let index = 0;
 
+  const usedPlots = new Set();
+
   for (const p of plots) {
     const key = p[0] + "," + p[1];
 
-    if (reserved.includes(key)) continue;
+    // Ignore reserved landmarks and duplicate coordinates.
+    if (reserved.includes(key) || usedPlots.has(key)) continue;
+    usedPlots.add(key);
 
     addGenericBuilding(p[0], p[1], index++);
   }
@@ -616,4 +657,3 @@ api.buildings = {
 };
 
 })();
-   
