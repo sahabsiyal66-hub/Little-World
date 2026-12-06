@@ -1,6 +1,7 @@
 
 /* LITTLE WORLD ❤️
-   CITY OBJECTS V15 — CLEAR SHOP FRONTAGES
+   CITY OBJECTS V16 — BUILDING-AWARE TREE PLACEMENT
+   Based on Buildings.js V12
    Three.js r128 compatible
 */
 
@@ -17,6 +18,8 @@ window.LittleWorld = window.LittleWorld || {};
 const cityObjects = new T.Group();
 cityObjects.name = "LittleWorld_CityObjects";
 
+/* MATERIALS */
+
 function material(color, roughness) {
   return new T.MeshStandardMaterial({
     color: color,
@@ -31,12 +34,15 @@ function makeBarkTexture() {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 512;
+
   const ctx = canvas.getContext("2d");
   const img = ctx.createImageData(512, 512);
 
   for (let y = 0; y < 512; y++) {
     for (let x = 0; x < 512; x++) {
-      const grain = Math.sin(x * 0.105 + Math.sin(y * 0.025) * 2.2) * 10;
+      const grain =
+        Math.sin(x * 0.105 + Math.sin(y * 0.025) * 2.2) * 10;
+
       const knots = Math.sin(x * 0.018 + y * 0.012) * 5;
       const noise = (Math.random() - 0.5) * 13;
       const rings = y % 38 < 2 ? -17 : 0;
@@ -57,9 +63,11 @@ function makeBarkTexture() {
   for (let y = 12; y < 512; y += 38) {
     ctx.beginPath();
     ctx.moveTo(0, y);
+
     for (let x = 0; x <= 512; x += 32) {
       ctx.lineTo(x, y + Math.sin(x * 0.035 + y) * 2.5);
     }
+
     ctx.stroke();
   }
 
@@ -70,6 +78,7 @@ function makeBarkTexture() {
   texture.encoding = T.sRGBEncoding;
   texture.anisotropy = 4;
   texture.needsUpdate = true;
+
   return texture;
 }
 
@@ -102,7 +111,7 @@ const branchBarkMat = new T.MeshStandardMaterial({
   metalness: 0
 });
 
-/* NATURAL GREEN LEAVES */
+/* NATURAL LEAVES */
 
 const leafMat = new T.MeshStandardMaterial({
   color: 0x2d6a27,
@@ -163,80 +172,238 @@ function addBox(parent, w, h, d, mat, x, y, z) {
     new T.BoxGeometry(w, h, d),
     mat
   );
+
   mesh.position.set(x, y, z);
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   parent.add(mesh);
+
   return mesh;
 }
 
-/* TREE POSITION SAFETY */
+/* BUILDING FOOTPRINTS
+   Matches the exact Buildings.js V12 city positions.
+   Front of buildings faces positive Z.
+*/
 
-const roadLines = [-60, 0, 60];
-const ROAD_SAFE_DISTANCE = 11;
+const cityCenters = [-150, -90, -30, 30, 90, 150];
+const buildingFootprints = [];
 
-function safeTreeAxis(value) {
-  let result = value;
+function getBuildingFootprint(x, z, n) {
+  // x/z half sizes and front/back limits
+  let halfW = 9.5;
+  let back = 8.5;
+  let front = 8.5;
+  let type = "apartment";
 
-  for (let i = 0; i < roadLines.length; i++) {
-    const line = roadLines[i];
-    const distance = result - line;
+  if (x === 30 && z === 30) {
+    type = "siyal-house";
+    halfW = 20;
+    back = 9.5;
+    front = 17.5;
 
-    if (Math.abs(distance) < ROAD_SAFE_DISTANCE) {
-      result = line + (
-        distance < 0
-          ? -ROAD_SAFE_DISTANCE
-          : ROAD_SAFE_DISTANCE
-      );
+  } else if (x === -90 && z === 30) {
+    type = "mall";
+    halfW = 22.5;
+    back = 11.5;
+    front = 11.5;
+
+  } else if (x === 90 && z === -90) {
+    type = "hospital";
+    halfW = 17.8;
+    back = 9.5;
+    front = 9.5;
+
+  } else if (x === -150 && z === -90) {
+    type = "school";
+    halfW = 13.5;
+    back = 9.5;
+    front = 12.5;
+
+  } else if (x === 150 && z === 90) {
+    type = "fuel";
+    halfW = 12;
+    back = 9.5;
+    front = 9.5;
+
+  } else {
+    const style = n % 6;
+
+    if (n % 5 === 0) {
+      type = "shop";
+      halfW = 8.9;
+      back = 6.8;
+      front = 8.1;
+
+    } else if (n % 5 === 1) {
+      type = "house";
+      halfW = style % 2 ? 8.5 : 9.5;
+      back = 7.5;
+      front = 12.5;
+
+    } else if (n % 5 === 2) {
+      type = "office";
+      halfW = 9;
+      back = 8;
+      front = 8;
+
+    } else {
+      type = "apartment";
+      halfW = style % 2 ? 8.8 : 9.8;
+      back = style % 3 ? 8 : 9;
+      front = back;
     }
   }
 
-  return result;
-}
-
-function safeTreePosition(x, z) {
   return {
-    x: safeTreeAxis(x),
-    z: safeTreeAxis(z)
+    x: x,
+    z: z,
+    halfW: halfW,
+    back: back,
+    front: front,
+    type: type
   };
 }
 
-/*
-  KEEP SHOP FRONTAGES CLEAR.
-  These are clear zones around the shop entrances.
-*/
+function buildFootprintList() {
+  let index = 0;
 
-const clearShopFrontages = [
-  { x: -48, z: -28, radius: 13 },
-  { x: -48, z: -45, radius: 13 },
-  { x: 48, z: -28, radius: 13 },
-  { x: 48, z: -45, radius: 13 }
-];
+  cityCenters.forEach(function (x) {
+    cityCenters.forEach(function (z) {
+      buildingFootprints.push(
+        getBuildingFootprint(x, z, index++)
+      );
+    });
+  });
+}
 
-function moveAwayFromShopFrontages(pos) {
-  let x = pos.x;
-  let z = pos.z;
+buildFootprintList();
 
-  for (let i = 0; i < clearShopFrontages.length; i++) {
-    const zone = clearShopFrontages[i];
-    const dx = x - zone.x;
-    const dz = z - zone.z;
-    const dist = Math.sqrt(dx * dx + dz * dz);
+/* TREE PLACEMENT SAFETY */
 
-    if (dist < zone.radius) {
-      const angle = Math.atan2(dz, dx);
-      x = zone.x + Math.cos(angle) * zone.radius;
-      z = zone.z + Math.sin(angle) * zone.radius;
+const roadLines = [-60, 0, 60];
+const ROAD_CLEARANCE = 13;
+const BUILDING_CLEARANCE = 3.8;
+const TREE_SPACING = 7.5;
+
+function nearRoad(x, z) {
+  for (let i = 0; i < roadLines.length; i++) {
+    const line = roadLines[i];
+
+    if (Math.abs(x - line) < ROAD_CLEARANCE) return true;
+    if (Math.abs(z - line) < ROAD_CLEARANCE) return true;
+  }
+
+  return false;
+}
+
+function insideBuilding(x, z, extra) {
+  const padding = extra || BUILDING_CLEARANCE;
+
+  for (let i = 0; i < buildingFootprints.length; i++) {
+    const b = buildingFootprints[i];
+
+    const insideX =
+      Math.abs(x - b.x) < b.halfW + padding;
+
+    const insideZ =
+      z > b.z - b.back - padding &&
+      z < b.z + b.front + padding;
+
+    if (insideX && insideZ) return true;
+  }
+
+  return false;
+}
+
+const placedTreePositions = [];
+
+function nearExistingTree(x, z) {
+  for (let i = 0; i < placedTreePositions.length; i++) {
+    const p = placedTreePositions[i];
+    const dx = x - p.x;
+    const dz = z - p.z;
+
+    if (Math.sqrt(dx * dx + dz * dz) < TREE_SPACING) {
+      return true;
     }
   }
 
-  return { x: x, z: z };
+  return false;
 }
 
-function finalTreePosition(x, z) {
-  let pos = safeTreePosition(x, z);
-  pos = moveAwayFromShopFrontages(pos);
-  return pos;
+function validTreePosition(x, z) {
+  if (nearRoad(x, z)) return false;
+  if (insideBuilding(x, z, BUILDING_CLEARANCE)) return false;
+  if (nearExistingTree(x, z)) return false;
+
+  return true;
+}
+
+/* TREE CANDIDATES AROUND EACH BUILDING
+   No tree is placed in the front entrance corridor.
+*/
+
+function getTreeCandidates(b) {
+  const sideX = b.halfW + 5;
+  const backZ = b.z - b.back - 5;
+
+  const sideZ = b.z - b.back * 0.35;
+
+  return [
+    { x: b.x - sideX, z: sideZ },
+    { x: b.x + sideX, z: sideZ },
+
+    { x: b.x - b.halfW * 0.48, z: backZ },
+    { x: b.x + b.halfW * 0.48, z: backZ },
+
+    { x: b.x - sideX, z: b.z - b.back * 0.65 },
+    { x: b.x + sideX, z: b.z - b.back * 0.65 },
+
+    { x: b.x - b.halfW * 0.65, z: backZ - 1.5 },
+    { x: b.x + b.halfW * 0.65, z: backZ - 1.5 }
+  ];
+}
+
+function placeTreesAroundBuildings() {
+  let totalTrees = 0;
+
+  buildingFootprints.forEach(function (b, buildingIndex) {
+    const candidates = getTreeCandidates(b);
+    let treesForBuilding = 0;
+
+    for (let i = 0; i < candidates.length; i++) {
+      const p = candidates[i];
+
+      if (!validTreePosition(p.x, p.z)) continue;
+
+      const scale =
+        0.9 + ((buildingIndex + i) % 4) * 0.08;
+
+      // Alternate natural trees and palms.
+      if ((buildingIndex + i) % 3 === 0) {
+        createPalm(p.x, p.z, scale);
+      } else {
+        createTree(p.x, p.z, scale);
+      }
+
+      placedTreePositions.push({
+        x: p.x,
+        z: p.z
+      });
+
+      treesForBuilding++;
+      totalTrees++;
+
+      // Maximum two trees around one building.
+      if (treesForBuilding >= 2) break;
+    }
+  });
+
+  console.log(
+    "Little World: " + totalTrees +
+    " safe building-side trees placed ❤️"
+  );
 }
 
 /* CITY TREE */
@@ -244,6 +411,7 @@ function finalTreePosition(x, z) {
 function createTree(x, z, scale) {
   const s = scale || 1;
   const tree = new T.Group();
+
   tree.name = "Natural_City_Tree";
 
   const trunk = new T.Mesh(
@@ -353,9 +521,9 @@ function createTree(x, z, scale) {
     tree.add(crown);
   });
 
-  const pos = finalTreePosition(x, z);
-  tree.position.set(pos.x, -0.5, pos.z);
+  tree.position.set(x, -0.5, z);
   cityObjects.add(tree);
+
   return tree;
 }
 
@@ -370,6 +538,7 @@ function makePalmFrond(length, width, scale) {
     const t = i / segments;
     const centerY = -length * 0.48 * t * t;
     const centerX = length * t;
+
     const halfWidth =
       Math.sin(Math.PI * t) * width * (1 - t * 0.35);
 
@@ -408,6 +577,7 @@ function makePalmFrond(length, width, scale) {
 function createPalm(x, z, scale) {
   const s = scale || 1;
   const palm = new T.Group();
+
   palm.name = "Natural_Palm_Tree";
 
   const trunk = new T.Mesh(
@@ -516,9 +686,9 @@ function createPalm(x, z, scale) {
   crown.position.y = 8 * s;
   palm.add(crown);
 
-  const pos = finalTreePosition(x, z);
-  palm.position.set(pos.x, -0.5, pos.z);
+  palm.position.set(x, -0.5, z);
   cityObjects.add(palm);
+
   return palm;
 }
 
@@ -551,6 +721,7 @@ function createStreetLight(x, z) {
 
   pole.position.set(x, -0.5, z);
   cityObjects.add(pole);
+
   return pole;
 }
 
@@ -593,6 +764,7 @@ function createCar(x, z, color, rotation) {
   car.position.set(x, -0.5, z);
   car.rotation.y = rotation || 0;
   cityObjects.add(car);
+
   return car;
 }
 
@@ -642,6 +814,7 @@ function createTrafficLight(x, z, rotation, activeColor) {
   signal.position.set(x, -0.5, z);
   signal.rotation.y = rotation || 0;
   cityObjects.add(signal);
+
   return signal;
 }
 
@@ -658,49 +831,9 @@ intersectionPositions.forEach(function (x) {
   });
 });
 
-/* CITY TREES — MOVED AWAY FROM STORE ROW */
+/* BUILDING-AWARE TREES */
 
-[
-  [-48, -48, 1.1],
-  [-42, 45, 1.0],
-  [48, -48, 1.1],
-  [75, 35, 1.0],
-  [-105, -40, 1.2],
-  [105, 40, 1.2],
-  [-110, 100, 1.1],
-  [110, -100, 1.1],
-  [-80, 120, 0.9],
-  [80, -120, 0.9],
-  [-120, 30, 1.0],
-  [120, -30, 1.0],
-  [-30, 120, 1.0],
-  [30, -120, 1.0]
-].forEach(function (p) {
-  createTree(p[0], p[1], p[2]);
-});
-
-/* PALM TREES — CLEAR SHOP ENTRANCES */
-
-[
-  [-48, -45],
-  [-20, 45],
-  [48, -45],
-  [75, 48],
-  [-92, -22],
-  [-92, 22],
-  [92, -22],
-  [92, 22],
-  [-22, 92],
-  [22, 92],
-  [-22, -92],
-  [22, -92]
-].forEach(function (p, i) {
-  createPalm(
-    p[0],
-    p[1],
-    i % 3 === 0 ? 1.1 : 1
-  );
-});
+placeTreesAroundBuildings();
 
 /* STREETLIGHT PLACEMENTS */
 
@@ -747,7 +880,7 @@ window.LittleWorld.addCityObjects = function (scene) {
   return true;
 };
 
-console.log("Little World CityObjects V15 loaded ❤️");
+console.log("Little World CityObjects V16 loaded ❤️");
 
 })();
      
