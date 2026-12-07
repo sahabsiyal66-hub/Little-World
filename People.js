@@ -1,148 +1,61 @@
-
 /* =========================================================
    LITTLE WORLD ❤️
-   PEOPLE MODULE V8 - COMPLETE
+   PEOPLE MODULE V9 - REAL FBX NPCs
    Three.js r128
-   Sidewalk pedestrian routes
-   Natural body parts and walking animation
+   Uses the three Ara FBX models as ordinary pedestrians.
    ========================================================= */
 
 (function () {
   "use strict";
 
   const THREE = window.THREE;
-
   if (!THREE) {
-    console.error("People.js ERROR: Three.js load nahi hua.");
+    console.error("People.js: Three.js load nahi hua.");
     return;
   }
 
-  // Register module immediately.
   window.LittleWorld = window.LittleWorld || {};
-
   const api = window.LittleWorld;
 
   api.addPeople = addPeople;
   api.updatePeople = updatePeople;
 
-  // Actual sidewalk top height from Roads.js.
   const FLOOR_Y = -0.205;
-
-  const PEOPLE_COUNT = 100;
   const SIDEWALK_OFFSET = 8.2;
+  const NPC_COUNT = 30;
 
-  const parts = [];
-  const agents = [];
+  const MODEL_FILES = [
+    "Athletic_man.fbx",
+    "Athletic_man (1).fbx",
+    "Athletic_man (2).fbx"
+  ];
+
+  const LIBRARY_URLS = [
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/curves/NURBSUtils.js",
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/curves/NURBSCurve.js",
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/curves/NURBSSurface.js",
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js",
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"
+  ];
 
   let scene = null;
   let initialized = false;
+  let loading = false;
+  let ready = false;
+  let loadError = null;
 
-  const dummy = new THREE.Object3D();
+  const pedestrians = [];
+  const mixers = [];
+  const clock = new THREE.Clock();
 
-  // ---------------------------------------------------------
-  // GEOMETRIES
-  // ---------------------------------------------------------
-
-  const geo = {
-    torso: new THREE.CylinderGeometry(0.19, 0.15, 0.58, 12),
-    pelvis: new THREE.SphereGeometry(0.16, 12, 10),
-    neck: new THREE.CylinderGeometry(0.055, 0.065, 0.13, 10),
-
-    head: new THREE.SphereGeometry(0.115, 16, 12),
-    hair: new THREE.SphereGeometry(0.12, 14, 10),
-
-    eye: new THREE.SphereGeometry(0.012, 8, 6),
-    brow: new THREE.BoxGeometry(0.035, 0.008, 0.012),
-
-    shoulder: new THREE.SphereGeometry(0.075, 10, 8),
-
-    arm: new THREE.CylinderGeometry(0.045, 0.035, 0.48, 10),
-    hand: new THREE.SphereGeometry(0.045, 10, 8),
-
-    leg: new THREE.CylinderGeometry(0.065, 0.045, 0.76, 10),
-    shoe: new THREE.BoxGeometry(0.14, 0.08, 0.26),
-
-    pony: new THREE.CylinderGeometry(0.025, 0.035, 0.20, 8)
-  };
-
-  // Move limb geometry so its pivot stays at the shoulder/hip.
-  geo.arm.translate(0, -0.24, 0);
-  geo.leg.translate(0, -0.38, 0);
-
-  // ---------------------------------------------------------
-  // MATERIALS
-  // ---------------------------------------------------------
-
-  function mat(color, roughness) {
-    return new THREE.MeshStandardMaterial({
-      color: color,
-      roughness: roughness === undefined ? 0.85 : roughness,
-      metalness: 0
-    });
-  }
-
-  const materials = {
-    skin: [
-      mat(0xc58c68),
-      mat(0xe0ad86),
-      mat(0x9c674b),
-      mat(0xd49b76)
-    ],
-
-    hair: [
-      mat(0x211811),
-      mat(0x38251c),
-      mat(0x514033),
-      mat(0x171717)
-    ],
-
-    shirts: [
-      mat(0x2462a2),
-      mat(0x9c443b),
-      mat(0x387653),
-      mat(0xb38a36),
-      mat(0x554b86),
-      mat(0xdddddd),
-      mat(0x333b46),
-      mat(0x9b527d)
-    ],
-
-    pants: [
-      mat(0x263b59),
-      mat(0x303030),
-      mat(0x514b43),
-      mat(0x243c36),
-      mat(0x77716a)
-    ],
-
-    shoes: [
-      mat(0x292929),
-      mat(0xeeeeee),
-      mat(0x68452f),
-      mat(0x343e4c)
-    ],
-
-    eyes: mat(0x17120f),
-    brows: mat(0x30231b)
-  };
-
-  // ---------------------------------------------------------
-  // SIDEWALK ROUTES
-  // ---------------------------------------------------------
-
-  function createSidewalkRoutes() {
+  function createRoutes() {
     const routes = [];
-
-    const blocks = [
-      [-60, 0],
-      [0, 60]
-    ];
+    const blocks = [[-60, 0], [0, 60]];
 
     blocks.forEach(function (bx) {
       blocks.forEach(function (bz) {
         const left = bx[0] + SIDEWALK_OFFSET;
         const right = bx[1] - SIDEWALK_OFFSET;
-
         const top = bz[0] + SIDEWALK_OFFSET;
         const bottom = bz[1] - SIDEWALK_OFFSET;
 
@@ -158,696 +71,301 @@
     return routes;
   }
 
-  const SIDEWALK_ROUTES = createSidewalkRoutes();
+  const ROUTES = createRoutes();
 
-  // ---------------------------------------------------------
-  // INSTANCED MESH CREATION
-  // ---------------------------------------------------------
+  function loadScript(url) {
+    return new Promise(function (resolve, reject) {
+      const existing = Array.from(document.scripts).find(function (s) {
+        return s.src === url;
+      });
 
-  function createPart(name, geometry, material) {
-    const mesh = new THREE.InstancedMesh(
-      geometry,
-      material,
-      PEOPLE_COUNT
-    );
+      if (existing && existing.dataset.loaded === "yes") {
+        resolve();
+        return;
+      }
 
-    mesh.name = "People_" + name;
-    mesh.count = PEOPLE_COUNT;
-    mesh.frustumCulled = false;
+      const script = existing || document.createElement("script");
 
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      function success() {
+        script.dataset.loaded = "yes";
+        resolve();
+      }
 
-    scene.add(mesh);
-    parts.push(mesh);
+      function failure() {
+        reject(new Error("Library load nahi hui: " + url));
+      }
 
-    return mesh;
+      if (!existing) {
+        script.src = url;
+        script.async = false;
+        document.head.appendChild(script);
+      }
+
+      script.addEventListener("load", success, { once: true });
+      script.addEventListener("error", failure, { once: true });
+
+      if (existing && window.THREE &&
+          url.indexOf("SkeletonUtils") !== -1 &&
+          THREE.SkeletonUtils) {
+        resolve();
+      }
+    });
   }
 
-  function makeNode(parent, x, y, z) {
-    const node = new THREE.Object3D();
-
-    node.position.set(x, y, z);
-    parent.add(node);
-
-    return node;
+  function loadLibraries() {
+    return LIBRARY_URLS.reduce(function (chain, url) {
+      return chain.then(function () {
+        return loadScript(url);
+      });
+    }, Promise.resolve());
   }
 
-  // ---------------------------------------------------------
-  // PEDESTRIAN MESHES
-  // ---------------------------------------------------------
+  function loadFBX(file) {
+    return new Promise(function (resolve, reject) {
+      const loader = new THREE.FBXLoader();
 
-  function createMeshes() {
-    const definitions = [
-      ["torso", geo.torso],
-      ["pelvis", geo.pelvis],
-      ["neck", geo.neck],
-      ["head", geo.head],
-      ["hair", geo.hair],
-
-      ["leftEye", geo.eye, materials.eyes],
-      ["rightEye", geo.eye, materials.eyes],
-
-      ["leftBrow", geo.brow, materials.brows],
-      ["rightBrow", geo.brow, materials.brows],
-
-      ["leftShoulder", geo.shoulder],
-      ["rightShoulder", geo.shoulder],
-
-      ["leftArm", geo.arm],
-      ["rightArm", geo.arm],
-
-      ["leftHand", geo.hand],
-      ["rightHand", geo.hand],
-
-      ["leftLeg", geo.leg],
-      ["rightLeg", geo.leg],
-
-      ["leftShoe", geo.shoe],
-      ["rightShoe", geo.shoe],
-
-      ["pony", geo.pony]
-    ];
-
-    const meshes = {};
-
-    definitions.forEach(function (definition) {
-      const name = definition[0];
-      const geometry = definition[1];
-
-      const material =
-        definition[2] || mat(0xffffff);
-
-      meshes[name] = createPart(
-        name,
-        geometry,
-        material
+      loader.load(
+        encodeURI(file),
+        function (object) {
+          resolve(object);
+        },
+        undefined,
+        function (error) {
+          reject(new Error(
+            file + " load nahi hui: " +
+            (error && error.message ? error.message : error)
+          ));
+        }
       );
     });
-
-    return meshes;
   }
 
-  // ---------------------------------------------------------
-  // CREATE ONE PEDESTRIAN
-  // ---------------------------------------------------------
+  function getWalkClip(clips) {
+    if (!clips || !clips.length) return null;
 
-  function makeAgent(i, meshes) {
-    const female = i % 2 === 1;
+    const walk = clips.find(function (clip) {
+      return /walk|walking/i.test(clip.name || "");
+    });
 
-    const skin =
-      materials.skin[i % materials.skin.length];
+    const idle = clips.find(function (clip) {
+      return /idle|stand/i.test(clip.name || "");
+    });
 
-    const hair =
-      materials.hair[i % materials.hair.length];
+    return walk || clips[0] || idle || null;
+  }
 
-    const shirt =
-      materials.shirts[i % materials.shirts.length];
+  function prepareModel(source) {
+    const model = THREE.SkeletonUtils
+      ? THREE.SkeletonUtils.clone(source)
+      : source.clone(true);
 
-    const pants =
-      materials.pants[i % materials.pants.length];
+    model.traverse(function (object) {
+      if (object.isMesh) {
+        object.frustumCulled = false;
+        object.castShadow = false;
+        object.receiveShadow = false;
 
-    const shoes =
-      materials.shoes[i % materials.shoes.length];
+        if (object.material) {
+          const mats = Array.isArray(object.material)
+            ? object.material
+            : [object.material];
 
-    const route =
-      SIDEWALK_ROUTES[i % SIDEWALK_ROUTES.length];
+          mats.forEach(function (material) {
+            if (material) material.side = THREE.FrontSide;
+          });
+        }
+      }
+    });
 
-    const root = new THREE.Object3D();
+    model.updateMatrixWorld(true);
 
-    const routeIndex = i % route.length;
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+
+    bounds.getSize(size);
+    bounds.getCenter(center);
+
+    const originalHeight = Math.max(size.y, 0.001);
+    const scale = 1.7 / originalHeight;
+
+    model.scale.setScalar(scale);
+
+    model.position.set(
+      -center.x * scale,
+      -bounds.min.y * scale,
+      -center.z * scale
+    );
+
+    return model;
+  }
+
+  function makePedestrian(index, sources) {
+    const route = ROUTES[index % ROUTES.length];
+    const routeIndex = index % route.length;
     const start = route[routeIndex];
 
-    root.position.set(
-      start.x,
-      FLOOR_Y,
-      start.z
-    );
+    const root = new THREE.Group();
+    root.name = "RealPedestrian_" + index;
+    root.position.set(start.x, FLOOR_Y, start.z);
 
     scene.add(root);
 
-    const body = makeNode(root, 0, 0, 0);
+    const sourceIndex = index % sources.length;
+    const source = sources[sourceIndex];
 
-    // Body
-    const torso = makeNode(body, 0, 1.13, 0);
-    const pelvis = makeNode(body, 0, 0.79, 0);
-    pelvis.scale.set(1.15, 0.85, 0.9);
+    const model = prepareModel(source.object);
+    root.add(model);
 
-    const neck = makeNode(body, 0, 1.48, 0);
-    const head = makeNode(body, 0, 1.63, 0);
+    const mixer = new THREE.AnimationMixer(model);
+    const clip = getWalkClip(source.animations);
 
-    const hairNode = makeNode(
-      head,
-      0,
-      0.045,
-      -0.018
-    );
-
-    // Arms and shoulders
-    const leftShoulder = makeNode(
-      body,
-      -0.205,
-      1.37,
-      0
-    );
-
-    const rightShoulder = makeNode(
-      body,
-      0.205,
-      1.37,
-      0
-    );
-
-    const leftArm = makeNode(
-      leftShoulder,
-      0,
-      0,
-      0
-    );
-
-    const rightArm = makeNode(
-      rightShoulder,
-      0,
-      0,
-      0
-    );
-
-    const leftHand = makeNode(
-      leftArm,
-      0,
-      -0.49,
-      0
-    );
-
-    const rightHand = makeNode(
-      rightArm,
-      0,
-      -0.49,
-      0
-    );
-
-    // Legs and shoes
-    const leftLeg = makeNode(
-      body,
-      -0.085,
-      0.80,
-      0
-    );
-
-    const rightLeg = makeNode(
-      body,
-      0.085,
-      0.80,
-      0
-    );
-
-    const leftShoe = makeNode(
-      leftLeg,
-      0,
-      -0.755,
-      0.055
-    );
-
-    const rightShoe = makeNode(
-      rightLeg,
-      0,
-      -0.755,
-      0.055
-    );
-
-    // Face
-    const leftEye = makeNode(
-      head,
-      -0.045,
-      0.005,
-      0.105
-    );
-
-    const rightEye = makeNode(
-      head,
-      0.045,
-      0.005,
-      0.105
-    );
-
-    const leftBrow = makeNode(
-      head,
-      -0.045,
-      0.029,
-      0.105
-    );
-
-    const rightBrow = makeNode(
-      head,
-      0.045,
-      0.029,
-      0.105
-    );
-
-    const pony = makeNode(
-      head,
-      0,
-      -0.025,
-      -0.105
-    );
-
-    const nodes = {
-      torso: torso,
-      pelvis: pelvis,
-      neck: neck,
-      head: head,
-      hair: hairNode,
-
-      leftEye: leftEye,
-      rightEye: rightEye,
-
-      leftBrow: leftBrow,
-      rightBrow: rightBrow,
-
-      leftShoulder: leftShoulder,
-      rightShoulder: rightShoulder,
-
-      leftArm: leftArm,
-      rightArm: rightArm,
-
-      leftHand: leftHand,
-      rightHand: rightHand,
-
-      leftLeg: leftLeg,
-      rightLeg: rightLeg,
-
-      leftShoe: leftShoe,
-      rightShoe: rightShoe,
-
-      pony: pony
-    };
-
-    const colorMeshes = {
-      torso: shirt,
-      pelvis: pants,
-      neck: skin,
-      head: skin,
-      hair: hair,
-
-      leftShoulder: shirt,
-      rightShoulder: shirt,
-
-      leftArm: shirt,
-      rightArm: shirt,
-
-      leftHand: skin,
-      rightHand: skin,
-
-      leftLeg: pants,
-      rightLeg: pants,
-
-      leftShoe: shoes,
-      rightShoe: shoes,
-
-      pony: hair
-    };
+    if (clip) {
+      const action = mixer.clipAction(clip);
+      action.play();
+    }
 
     const agent = {
       root: root,
-      body: body,
-      nodes: nodes,
-      meshes: meshes,
-
-      index: i,
-      female: female,
-
-      colorMeshes: colorMeshes,
-
+      model: model,
+      mixer: mixer,
       route: route,
       routeIndex: routeIndex,
-      routeDirection: i % 2 === 0 ? 1 : -1,
-
-      speed: 0.65 + (i % 5) * 0.12,
-
-      hunger: (i * 17) % 100,
-      energy: 45 + (i * 13) % 55,
-      social: (i * 11) % 100,
-
-      mode: "walk",
+      routeDirection: index % 2 === 0 ? 1 : -1,
+      speed: 0.72 + (index % 5) * 0.10,
       pause: 0,
-
-      phase: i * 0.7
+      phase: index * 0.71,
+      sourceIndex: sourceIndex
     };
 
-    // Apply instance colors.
-    Object.keys(colorMeshes).forEach(function (key) {
-      meshes[key].setColorAt(
-        i,
-        colorMeshes[key].color
-      );
-    });
-
-    const faceColor = new THREE.Color(0xffffff);
-
-    [
-      "leftEye",
-      "rightEye",
-      "leftBrow",
-      "rightBrow"
-    ].forEach(function (key) {
-      meshes[key].setColorAt(i, faceColor);
-    });
-
-    // Hide ponytail for male pedestrians.
-    if (!female) {
-      nodes.pony.scale.set(
-        0.001,
-        0.001,
-        0.001
-      );
-    }
-
-    root.updateMatrixWorld(true);
-
-    agents.push(agent);
+    pedestrians.push(agent);
+    mixers.push(mixer);
   }
 
-  // ---------------------------------------------------------
-  // CREATE ALL PEDESTRIANS
-  // ---------------------------------------------------------
-
-  function makeAgents() {
-    const meshes = createMeshes();
-
-    for (let i = 0; i < PEOPLE_COUNT; i++) {
-      makeAgent(i, meshes);
-    }
-
-    Object.values(meshes).forEach(function (mesh) {
-      if (mesh.instanceColor) {
-        mesh.instanceColor.needsUpdate = true;
-      }
-
-      mesh.material.needsUpdate = true;
-    });
-  }
-
-  // ---------------------------------------------------------
-  // ROUTE MOVEMENT
-  // ---------------------------------------------------------
-
-  function getNextWaypoint(agent) {
-    const count = agent.route.length;
-
+  function nextWaypoint(agent) {
     agent.routeIndex += agent.routeDirection;
 
-    if (agent.routeIndex >= count) {
+    if (agent.routeIndex >= agent.route.length) {
       agent.routeIndex = 0;
     }
 
     if (agent.routeIndex < 0) {
-      agent.routeIndex = count - 1;
+      agent.routeIndex = agent.route.length - 1;
     }
-
-    return agent.route[agent.routeIndex];
   }
 
-  function updateRouteMovement(agent, delta) {
+  function updatePedestrian(agent, delta, time) {
     if (agent.pause > 0) {
       agent.pause -= delta;
-      agent.mode = "talk";
       return;
     }
 
-    agent.mode = "walk";
-
     const target = agent.route[agent.routeIndex];
-
     if (!target) return;
 
     const dx = target.x - agent.root.position.x;
     const dz = target.z - agent.root.position.z;
-
     const distance = Math.hypot(dx, dz);
 
-    if (distance < 0.6) {
-      getNextWaypoint(agent);
+    if (distance < 0.55) {
+      nextWaypoint(agent);
 
-      // Small natural pauses at some corners.
-      if (agent.index % 9 === 0) {
-        agent.pause = 1.1;
-        agent.mode = "idle";
+      if (agent.root.userData.index % 8 === 0) {
+        agent.pause = 1.0;
       }
 
       return;
     }
 
-    const step = Math.min(
-      distance,
-      agent.speed * delta
-    );
-
+    const step = Math.min(distance, agent.speed * delta);
     const moveX = dx / distance;
     const moveZ = dz / distance;
 
     agent.root.position.x += moveX * step;
     agent.root.position.z += moveZ * step;
 
-    // Face the direction of travel.
-    agent.root.rotation.y = Math.atan2(
-      moveX,
-      moveZ
-    );
+    agent.root.rotation.y = Math.atan2(moveX, moveZ);
   }
-
-  // ---------------------------------------------------------
-  // PEDESTRIAN AI
-  // ---------------------------------------------------------
-
-  function updateAI(agent, delta) {
-    agent.hunger = Math.min(
-      100,
-      agent.hunger + delta * 0.55
-    );
-
-    agent.energy = Math.max(
-      0,
-      agent.energy - delta * 0.18
-    );
-
-    agent.social = Math.min(
-      100,
-      agent.social + delta * 0.12
-    );
-
-    updateRouteMovement(agent, delta);
-  }
-
-  // ---------------------------------------------------------
-  // NATURAL WALKING ANIMATION
-  // ---------------------------------------------------------
-
-  function updatePose(agent, time) {
-    const n = agent.nodes;
-
-    const walking =
-      agent.pause <= 0 &&
-      agent.mode === "walk";
-
-    const swing = walking
-      ? Math.sin(
-          time * 7 + agent.phase
-        ) * 0.48
-      : 0;
-
-    // Opposite arm and leg movement.
-    n.leftArm.rotation.x = -swing;
-    n.rightArm.rotation.x = swing;
-
-    n.leftLeg.rotation.x = swing;
-    n.rightLeg.rotation.x = -swing;
-
-    // Arms slightly outward from torso.
-    // Corrected rotation signs requested by user.
-    n.leftArm.rotation.z = 0.055;
-    n.rightArm.rotation.z = -0.055;
-
-    // Shoulders follow arm movement.
-    n.leftShoulder.rotation.x = -swing * 0.18;
-    n.rightShoulder.rotation.x = swing * 0.18;
-
-    // Natural hand movement.
-    n.leftHand.rotation.x = -swing * 0.18;
-    n.rightHand.rotation.x = swing * 0.18;
-
-    if (agent.mode === "talk") {
-      n.leftArm.rotation.x =
-        -0.7 + Math.sin(time * 4) * 0.15;
-
-      n.rightArm.rotation.x =
-        -0.55 + Math.sin(time * 3) * 0.18;
-
-      n.head.rotation.y =
-        Math.sin(time * 2.5) * 0.18;
-
-      n.head.rotation.x =
-        Math.sin(time * 3) * 0.06;
-    } else {
-      n.head.rotation.y = 0;
-      n.head.rotation.x = 0;
-    }
-
-    // Gentle body bounce.
-    agent.body.position.y = walking
-      ? Math.abs(
-          Math.sin(time * 7 + agent.phase)
-        ) * 0.025
-      : 0;
-  }
-
-  // ---------------------------------------------------------
-  // INSTANCE MATRIX UPDATE
-  // ---------------------------------------------------------
-
-  function renderInstances() {
-    agents.forEach(function (agent) {
-      agent.root.updateMatrixWorld(true);
-
-      Object.keys(agent.nodes).forEach(function (key) {
-        const node = agent.nodes[key];
-        const mesh = agent.meshes[key];
-
-        if (!mesh) return;
-
-        node.updateWorldMatrix(true, false);
-
-        dummy.matrix.copy(node.matrixWorld);
-
-        mesh.setMatrixAt(
-          agent.index,
-          dummy.matrix
-        );
-      });
-    });
-
-    parts.forEach(function (mesh) {
-      mesh.instanceMatrix.needsUpdate = true;
-
-      if (mesh.instanceColor) {
-        mesh.instanceColor.needsUpdate = true;
-      }
-    });
-  }
-
-  // ---------------------------------------------------------
-  // PUBLIC FUNCTIONS
-  // ---------------------------------------------------------
 
   function addPeople(worldScene) {
-    if (initialized) return;
+    if (initialized || loading) return;
 
     if (!worldScene || !worldScene.isScene) {
-      throw new Error(
-        "People.js: Invalid scene"
-      );
+      throw new Error("People.js: Invalid Three.js scene.");
     }
 
     scene = worldScene;
+    loading = true;
 
-    try {
-      makeAgents();
+    loadLibraries()
+      .then(function () {
+        if (!THREE.FBXLoader) {
+          throw new Error("FBXLoader available nahi hua.");
+        }
 
-      renderInstances();
+        return Promise.all(MODEL_FILES.map(loadFBX));
+      })
+      .then(function (objects) {
+        const sources = objects.map(function (object) {
+          return {
+            object: object,
+            animations: object.animations || []
+          };
+        });
 
-      initialized = true;
+        for (let i = 0; i < NPC_COUNT; i++) {
+          makePedestrian(i, sources);
+          pedestrians[pedestrians.length - 1].root.userData.index = i;
+        }
 
-      console.log(
-        "People module initialized:",
-        agents.length
-      );
+        ready = true;
+        initialized = true;
+        loading = false;
 
-    } catch (error) {
-      console.error(
-        "People module initialization failed:",
-        error
-      );
+        console.log(
+          "People V9: real FBX pedestrians ready ❤️",
+          pedestrians.length
+        );
+      })
+      .catch(function (error) {
+        loading = false;
+        loadError = error;
 
-      throw error;
-    }
+        console.error("People V9 FBX error:", error);
+
+        console.error(
+          "Check FBX filenames, GitHub file paths, internet, and FBX textures."
+        );
+      });
+
+    return true;
   }
 
   function updatePeople(delta) {
-    if (!initialized) return;
+    if (!ready) return;
 
-    const dt = Math.min(
-      delta || 0.016,
-      0.05
-    );
+    const dt = Math.min(delta || 0.016, 0.05);
+    const time = clock.getElapsedTime();
 
-    const time = performance.now() * 0.001;
+    pedestrians.forEach(function (agent) {
+      updatePedestrian(agent, dt, time);
 
-    agents.forEach(function (agent) {
-      updateAI(agent, dt);
-      updatePose(agent, time);
+      if (agent.mixer) {
+        agent.mixer.update(dt);
+      }
     });
-
-    // Simple pedestrian interaction.
-    for (let i = 0; i < agents.length; i++) {
-      const a = agents[i];
-
-      if (
-        a.pause > 0 ||
-        a.mode !== "walk"
-      ) {
-        continue;
-      }
-
-      for (
-        let j = i + 1;
-        j < agents.length;
-        j++
-      ) {
-        const b = agents[j];
-
-        if (
-          b.pause > 0 ||
-          b.mode !== "walk"
-        ) {
-          continue;
-        }
-
-        const dx =
-          a.root.position.x -
-          b.root.position.x;
-
-        const dz =
-          a.root.position.z -
-          b.root.position.z;
-
-        if (
-          dx * dx + dz * dz <
-          1.5 * 1.5
-        ) {
-          a.pause = 2.5;
-          b.pause = 2.5;
-
-          a.mode = "talk";
-          b.mode = "talk";
-
-          a.root.rotation.y = Math.atan2(
-            -dx,
-            -dz
-          );
-
-          b.root.rotation.y = Math.atan2(
-            dx,
-            dz
-          );
-
-          break;
-        }
-      }
-    }
-
-    renderInstances();
   }
 
-  console.log(
-    "People.js V8 registered successfully ❤️"
-  );
+  api.getPeopleStatus = function () {
+    return {
+      loading: loading,
+      ready: ready,
+      count: pedestrians.length,
+      error: loadError
+        ? (loadError.message || String(loadError))
+        : null
+    };
+  };
 
+  console.log("People.js V9 registered successfully ❤️");
 })();
