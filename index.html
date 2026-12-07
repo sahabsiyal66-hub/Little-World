@@ -59,12 +59,14 @@ canvas{
  bottom:12px;
  left:12px;
  color:white;
- background:rgba(0,0,0,.65);
- padding:7px 10px;
+ background:rgba(0,0,0,.75);
+ padding:8px 12px;
  border-radius:8px;
  font:12px Arial;
  z-index:5;
  pointer-events:none;
+ max-width:90%;
+ overflow-wrap:anywhere;
 }
 
 #brand{
@@ -115,7 +117,7 @@ html.force-landscape canvas{
 </div>
 
 <div id="brand">LITTLE WORLD ❤️</div>
-<div id="npcStatus">NPCs: Loading...</div>
+<div id="npcStatus">NPCs: Waiting...</div>
 
 <!-- GAME MODULES -->
 
@@ -128,8 +130,8 @@ html.force-landscape canvas{
 <script src="Ground.js?v=35"></script>
 <script src="CityObjects.js?v=16"></script>
 
-<!-- PEOPLE SYSTEM V10 -->
-<script src="People.js?v=10"></script>
+<!-- PEOPLE SYSTEM V11 -->
+<script src="People.js?v=11"></script>
 
 <!-- WORLD MANAGER -->
 <script src="World.js?v=6"></script>
@@ -273,7 +275,7 @@ if(T.SRGBColorSpace!==undefined && "outputColorSpace" in renderer){
 
 document.body.appendChild(renderer.domElement);
 
-/* INITIALIZE WORLD */
+/* WORLD INITIALIZATION */
 
 const ready=window.LittleWorld.World.initialize(scene);
 
@@ -537,7 +539,7 @@ requestAnimationFrame(animate);
 loading.style.display="none";
 startScreen.style.display="flex";
 
-console.log("Little World V10 started ❤️");
+console.log("Little World V11 started ❤️");
 
 }catch(e){
  errorMessage("Game error: "+e.message);
@@ -547,4 +549,5 @@ console.log("Little World V10 started ❤️");
 </script>
 
 </body>
-</html>
+ </html>
+ 
