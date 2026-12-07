@@ -1,9 +1,10 @@
 
-/* LITTLE WORLD ❤️
-   PEOPLE SYSTEM V13
-   Staged Loading + Lightweight NPC AI
+/* ==========================================
+   LITTLE WORLD ❤️
+   PEOPLE SYSTEM V15
+   Android Performance + NPC AI
    Three.js r128
-*/
+   ========================================== */
 
 (function () {
   "use strict";
@@ -11,7 +12,7 @@
   const T = window.THREE;
 
   if (!T) {
-    console.error("People V13: THREE.js missing.");
+    console.error("People V15: THREE.js missing");
     return;
   }
 
@@ -20,21 +21,20 @@
 
   const People = {
     scene: null,
-
-    ready: false,
     loading: false,
+    ready: false,
     failed: false,
     error: null,
 
-    npcCount: 10,
-    templates: [],
+    npcCount: 3,
+
+    template: null,
     characters: [],
 
-    models: [
-      "./Athletic_man.fbx",
-      "./Athletic_man%20(1).fbx",
-      "./Athletic_man%20(2).fbx"
-    ],
+    lastAIUpdate: 0,
+    aiInterval: 0.25,
+
+    model: "./Athletic_man.fbx",
 
     dependencies: [
       [
@@ -59,30 +59,24 @@
       ]
     ],
 
+    log: function () {
+      console.log.apply(console, arguments);
+    },
+
     loadScript: function (url) {
       return new Promise(function (resolve, reject) {
-        const existing = document.querySelector(
-          'script[src="' + url + '"]'
-        );
+        const scripts = document.getElementsByTagName("script");
 
-        if (existing) {
-          if (existing.dataset.loaded === "yes") {
+        for (let i = 0; i < scripts.length; i++) {
+          if (scripts[i].src === url &&
+              scripts[i].dataset.loaded === "yes") {
             resolve();
             return;
           }
-
-          existing.addEventListener("load", resolve, {
-            once: true
-          });
-
-          existing.addEventListener("error", function () {
-            reject(new Error("Script failed: " + url));
-          }, { once: true });
-
-          return;
         }
 
         const script = document.createElement("script");
+
         script.src = url;
         script.async = false;
 
@@ -93,54 +87,72 @@
 
         script.onerror = function () {
           script.remove();
-          reject(new Error("Script failed: " + url));
+          reject(new Error("Dependency failed: " + url));
         };
 
         document.head.appendChild(script);
       });
     },
 
-    loadDependency: async function (urls) {
-      let lastError = null;
+    loadDependencies: async function () {
+      if (T.FBXLoader && T.SkeletonUtils) {
+        return;
+      }
 
-      for (const url of urls) {
-        try {
-          await this.loadScript(url);
-          return;
-        } catch (error) {
-          lastError = error;
+      for (const urls of this.dependencies) {
+        let success = false;
+        let lastError = null;
+
+        for (const url of urls) {
+          try {
+            await this.loadScript(url);
+            success = true;
+            break;
+          } catch (error) {
+            lastError = error;
+          }
+        }
+
+        if (!success) {
+          throw lastError || new Error("NPC dependency error");
         }
       }
 
-      throw lastError || new Error("Dependency failed.");
-    },
-
-    loadDependencies: async function () {
-      for (const urls of this.dependencies) {
-        await this.loadDependency(urls);
-      }
-
       if (!T.FBXLoader) {
-        throw new Error("FBXLoader missing.");
+        throw new Error("FBXLoader unavailable");
       }
 
-      if (!T.SkeletonUtils || !T.SkeletonUtils.clone) {
-        throw new Error("SkeletonUtils missing.");
+      if (!T.SkeletonUtils ||
+          !T.SkeletonUtils.clone) {
+        throw new Error("SkeletonUtils unavailable");
       }
     },
 
-    loadModel: function (url) {
+    loadModel: function () {
       const loader = new T.FBXLoader();
 
       return new Promise(function (resolve, reject) {
         loader.load(
-          url,
+          People.model,
+
           function (model) {
             resolve(model);
           },
-          undefined,
-          function (error) {
-            reject(new Error("FBX load failed: " + url));
+
+          function (event) {
+            if (event.lengthComputable) {
+              const percent = Math.round(
+                event.loaded / event.total * 100
+              );
+
+              People.log("NPC model loading:", percent + "%");
+            }
+          },
+
+          function () {
+            reject(
+              new Error("Could not load " + People.model)
+            );
           }
         );
       });
@@ -178,7 +190,7 @@
       box.getSize(size);
 
       if (size.y <= 0) {
-        throw new Error("Invalid FBX model height.");
+        throw new Error("NPC model has invalid height");
       }
 
       model.scale.multiplyScalar(1.7 / size.y);
@@ -196,7 +208,7 @@
       return model;
     },
 
-    findClip: function (clips, pattern) {
+    findAnimation: function (clips, pattern) {
       if (!clips || !clips.length) return null;
 
       return clips.find(function (clip) {
@@ -204,123 +216,116 @@
       }) || null;
     },
 
-    prepareTemplate: function (model) {
-      const clips = model.animations || [];
+    createNPCs: function () {
+      const clips = this.template.animations || [];
 
-      console.log(
-        "NPC animation names:",
+      const walkClip = this.findAnimation(
+        clips,
+        /walk|walking|locomotion/i
+      );
+
+      const idleClip = this.findAnimation(
+        clips,
+        /idle|stand|standing/i
+      );
+
+      const waveClip = this.findAnimation(
+        clips,
+        /wave|greet|hello/i
+      );
+
+      this.log(
+        "NPC animations:",
         clips.map(function (clip) {
           return clip.name;
         })
       );
 
-      return {
-        model: model,
-        clips: clips,
-        walk: this.findClip(
-          clips,
-          /walk|walking|locomotion/i
-        ),
-        idle: this.findClip(
-          clips,
-          /idle|stand|standing/i
-        ),
-        wave: this.findClip(
-          clips,
-          /wave|hello|greet/i
-        )
-      };
-    },
+      for (let i = 0; i < this.npcCount; i++) {
+        const character =
+          T.SkeletonUtils.clone(this.template);
 
-    createNPC: function (template, index) {
-      const character =
-        T.SkeletonUtils.clone(template.model);
+        const angle =
+          (i / this.npcCount) * Math.PI * 2;
 
-      const angle =
-        (index / this.npcCount) * Math.PI * 2;
+        const radius = 17 + i * 5;
 
-      const radius = 15 + (index % 3) * 5;
+        const x = Math.cos(angle) * radius;
+        const z = Math.sin(angle) * radius;
 
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
+        character.position.set(x, 0, z);
 
-      character.position.set(x, 0, z);
+        const mixer = new T.AnimationMixer(character);
 
-      const direction =
-        Math.random() * Math.PI * 2;
+        const data = {
+          npc: true,
 
-      character.rotation.y = direction;
+          state: "walk",
+          mood: "calm",
 
-      character.traverse(function (object) {
-        if (object.isMesh) {
-          object.castShadow = false;
-          object.receiveShadow = false;
+          direction: Math.random() * Math.PI * 2,
+
+          speed: 0.35 + Math.random() * 0.2,
+
+          originX: x,
+          originZ: z,
+          radius: 7,
+
+          stateTimer: 2 + Math.random() * 4,
+          moodTimer: 8 + Math.random() * 12,
+
+          walkAction: null,
+          idleAction: null,
+          waveAction: null,
+          activeAction: null,
+
+          canWalk: !!walkClip,
+          socialPartner: null
+        };
+
+        if (walkClip) {
+          data.walkAction = mixer.clipAction(walkClip);
+          data.walkAction.setEffectiveTimeScale(0.85);
         }
-      });
 
-      const data = {
-        npc: true,
-        direction: direction,
+        if (idleClip) {
+          data.idleAction = mixer.clipAction(idleClip);
+        }
 
-        speed: 0.35 + Math.random() * 0.2,
+        if (waveClip) {
+          data.waveAction = mixer.clipAction(waveClip);
+        }
 
-        originX: x,
-        originZ: z,
-        radius: 5 + Math.random() * 5,
+        character.userData = data;
 
-        state: "walk",
-        stateTimer: 3 + Math.random() * 5,
+        character.traverse(function (object) {
+          if (object.isMesh) {
+            object.castShadow = false;
+            object.receiveShadow = false;
+          }
+        });
 
-        mood: "happy",
-        moodTimer: 10 + Math.random() * 10,
+        this.scene.add(character);
 
-        socialTimer: 0,
-        socialTarget: null,
+        const entry = {
+          object: character,
+          mixer: mixer,
+          data: data
+        };
 
-        walkAction: null,
-        idleAction: null,
-        waveAction: null,
-        activeAction: null
-      };
+        this.characters.push(entry);
 
-      character.userData = data;
-
-      const mixer = new T.AnimationMixer(character);
-
-      if (template.walk) {
-        data.walkAction = mixer.clipAction(template.walk);
-        data.walkAction.setEffectiveTimeScale(1);
+        if (data.walkAction) {
+          this.playAnimation(entry, data.walkAction);
+        } else if (data.idleAction) {
+          this.playAnimation(entry, data.idleAction);
+        }
       }
-
-      if (template.idle) {
-        data.idleAction = mixer.clipAction(template.idle);
-      }
-
-      if (template.wave) {
-        data.waveAction = mixer.clipAction(template.wave);
-      }
-
-      this.scene.add(character);
-
-      const entry = {
-        object: character,
-        mixer: mixer,
-        data: data
-      };
-
-      this.characters.push(entry);
-
-      if (data.walkAction) {
-        this.playAction(entry, data.walkAction);
-      } else if (data.idleAction) {
-        this.playAction(entry, data.idleAction);
-      }
-
-      return entry;
     },
 
-    playAction: function (entry, action) {
-      if (!action || entry.data.activeAction === action) {
+    playAnimation: function (entry, action) {
+      if (!action ||
+          entry.data.activeAction === action) {
         return;
       }
 
@@ -335,128 +340,103 @@
       entry.data.activeAction = action;
     },
 
-    addBatch: function (template, amount) {
-      for (let i = 0; i < amount; i++) {
-        if (this.characters.length >= this.npcCount) {
-          break;
-        }
-
-        this.createNPC(
-          template,
-          this.characters.length
-        );
-      }
-
-      this.ready = this.characters.length > 0;
-    },
-
-    loadAllModels: async function () {
-      await this.loadDependencies();
-
-      // Pehle model se NPCs foran dikhana shuru.
-      console.log("Loading first NPC model...");
-
-      const firstModel = await this.loadModel(this.models[0]);
-
-      this.prepareModel(firstModel);
-
-      const firstTemplate = this.prepareTemplate(firstModel);
-
-      this.templates.push(firstTemplate);
-
-      this.addBatch(firstTemplate, 4);
-
-      console.log("First 4 NPCs visible.");
-
-      // Doosra model background loading sequence mein.
-      const secondModel = await this.loadModel(this.models[1]);
-
-      this.prepareModel(secondModel);
-
-      const secondTemplate = this.prepareTemplate(secondModel);
-
-      this.templates.push(secondTemplate);
-
-      this.addBatch(secondTemplate, 3);
-
-      console.log("7 NPCs visible.");
-
-      // Teesra model.
-      const thirdModel = await this.loadModel(this.models[2]);
-
-      this.prepareModel(thirdModel);
-
-      const thirdTemplate = this.prepareTemplate(thirdModel);
-
-      this.templates.push(thirdTemplate);
-
-      this.addBatch(thirdTemplate, 3);
-
-      this.loading = false;
-      this.ready = true;
-
-      console.log("All 10 NPCs ready ❤️");
-    },
-
-    setMood: function (entry, mood) {
+    changeMood: function (entry, mood) {
       const data = entry.data;
 
       data.mood = mood;
 
-      // Facial expressions sirf tab jab model mein
-      // matching facial morph targets maujood hon.
+      // Facial morph targets agar model mein available hon.
       entry.object.traverse(function (object) {
         if (!object.morphTargetDictionary ||
             !object.morphTargetInfluences) {
           return;
         }
 
-        const names = Object.keys(
-          object.morphTargetDictionary
-        );
+        const dictionary = object.morphTargetDictionary;
+        const influences = object.morphTargetInfluences;
 
-        names.forEach(function (name) {
+        Object.keys(dictionary).forEach(function (name) {
           const key = name.toLowerCase();
-
           let value = 0;
 
-          if (
-            mood === "happy" &&
-            /smile|happy|joy/i.test(key)
-          ) {
+          if (mood === "happy" &&
+              /smile|happy|joy/i.test(key)) {
             value = 0.65;
           }
 
-          if (
-            mood === "angry" &&
-            /angry|frown|mad/i.test(key)
-          ) {
+          if (mood === "angry" &&
+              /angry|mad|frown/i.test(key)) {
             value = 0.65;
           }
 
-          if (
-            mood === "sad" &&
-            /sad|frown/i.test(key)
-          ) {
+          if (mood === "sad" &&
+              /sad|frown/i.test(key)) {
             value = 0.55;
           }
 
-          if (
-            mood === "surprised" &&
-            /surprise|shock/i.test(key)
-          ) {
+          if (mood === "surprised" &&
+              /surprise|shock/i.test(key)) {
             value = 0.65;
           }
 
-          object.morphTargetInfluences[
-            object.morphTargetDictionary[name]
-          ] = value;
+          influences[dictionary[name]] = value;
         });
       });
     },
 
+    findNearbyNPC: function (entry) {
+      const position = entry.object.position;
+
+      for (const other of this.characters) {
+        if (other === entry) continue;
+
+        const distance = position.distanceTo(
+          other.object.position
+        );
+
+        if (distance < 3.5 && distance > 1.2) {
+          return other;
+        }
+      }
+
+      return null;
+    },
+
+    socialBehaviour: function (entry, dt) {
+      const data = entry.data;
+      const nearby = this.findNearbyNPC(entry);
+
+      if (!nearby) {
+        data.socialPartner = null;
+        return false;
+      }
+
+      data.socialPartner = nearby;
+
+      const target = nearby.object.position;
+      const current = entry.object.position;
+
+      const dx = target.x - current.x;
+      const dz = target.z - current.z;
+
+      entry.object.rotation.y = Math.atan2(dx, dz);
+
+      if (data.state !== "social") {
+        data.state = "social";
+        data.stateTimer = 2 + Math.random() * 2;
+
+        if (data.idleAction) {
+          this.playAnimation(entry, data.idleAction);
+        }
+
+        this.changeMood(entry, "curious");
+      }
+
+      return true;
+    },
+
     updateAI: function (entry, dt) {
-      const character = entry.object;
+      const npc = entry.object;
       const data = entry.data;
 
       data.stateTimer -= dt;
@@ -464,32 +444,43 @@
 
       if (data.moodTimer <= 0) {
         const moods = [
-          "happy",
           "calm",
+          "happy",
           "curious",
           "surprised",
           "sad"
         ];
 
-        this.setMood(
+        this.changeMood(
           entry,
           moods[Math.floor(Math.random() * moods.length)]
         );
 
-        data.moodTimer = 12 + Math.random() * 15;
+        data.moodTimer = 12 + Math.random() * 18;
       }
 
-      // Kabhi rukna, kabhi idhar udhar dekhna.
       if (data.stateTimer <= 0) {
         const choice = Math.random();
 
-        if (choice < 0.25) {
+        if (choice < 0.30) {
           data.state = "idle";
-          data.stateTimer = 1.5 + Math.random() * 2.5;
+          data.stateTimer = 2 + Math.random() * 3;
 
           if (data.idleAction) {
-            this.playAction(entry, data.idleAction);
+            this.playAnimation(entry, data.idleAction);
           }
+
+        } else if (choice < 0.45) {
+          data.state = "look";
+          data.stateTimer = 1.5 + Math.random() * 2;
+
+          data.direction +=
+            (Math.random() - 0.5) * 2;
+
+          if (data.idleAction) {
+            this.playAnimation(entry, data.idleAction);
+          }
+
         } else {
           data.state = "walk";
           data.direction +=
@@ -498,19 +489,18 @@
           data.stateTimer = 3 + Math.random() * 5;
 
           if (data.walkAction) {
-            this.playAction(entry, data.walkAction);
+            this.playAnimation(entry, data.walkAction);
           }
         }
       }
 
-      // NPCs ek doosre ke paas aakar ruk sakte hain.
-      if (data.state === "walk") {
+      if (data.state === "walk" && data.canWalk) {
         const nextX =
-          character.position.x +
+          npc.position.x +
           Math.sin(data.direction) * data.speed * dt;
 
         const nextZ =
-          character.position.z +
+          npc.position.z +
           Math.cos(data.direction) * data.speed * dt;
 
         const dx = nextX - data.originX;
@@ -521,26 +511,42 @@
         if (distance > data.radius) {
           data.direction += Math.PI;
         } else {
-          character.position.x = nextX;
-          character.position.z = nextZ;
+          npc.position.x = nextX;
+          npc.position.z = nextZ;
         }
 
-        character.rotation.y = Math.atan2(
+        npc.rotation.y = Math.atan2(
           Math.sin(data.direction),
           Math.cos(data.direction)
         );
       }
 
-      if (data.state === "idle") {
-        // Ruk kar halki si direction change.
-        character.rotation.y +=
-          Math.sin(Date.now() * 0.0005) * dt * 0.15;
+      if (data.state === "look") {
+        npc.rotation.y +=
+          Math.sin(Date.now() * 0.001) * dt * 0.3;
       }
+    },
+
+    load: async function () {
+      await this.loadDependencies();
+
+      this.log("Loading one NPC model...");
+
+      const model = await this.loadModel();
+
+      this.template = this.prepareModel(model);
+
+      this.createNPCs();
+
+      this.loading = false;
+      this.ready = true;
+
+      this.log("3 NPCs ready ❤️");
     },
 
     addPeople: function (scene) {
       if (!scene || !scene.isScene) {
-        console.error("People: invalid scene.");
+        console.error("People: invalid scene");
         return false;
       }
 
@@ -549,20 +555,21 @@
       }
 
       this.scene = scene;
+
       this.loading = true;
-      this.failed = false;
       this.ready = false;
+      this.failed = false;
       this.error = null;
 
-      this.templates = [];
       this.characters = [];
+      this.template = null;
 
-      this.loadAllModels().catch((error) => {
-        this.failed = true;
+      this.load().catch((error) => {
         this.loading = false;
+        this.failed = true;
         this.error = error.message || String(error);
 
-        console.error("NPC ERROR:", error);
+        console.error("NPC LOAD ERROR:", error);
       });
 
       return true;
@@ -573,13 +580,22 @@
 
       const dt = Math.min(
         Math.max(Number(delta) || 0, 0),
-        0.05
+        0.1
       );
 
-      for (let i = 0; i < this.characters.length; i++) {
-        const entry = this.characters[i];
+      this.lastAIUpdate += dt;
 
-        this.updateAI(entry, dt);
+      const updateAI =
+        this.lastAIUpdate >= this.aiInterval;
+
+      if (updateAI) {
+        this.lastAIUpdate = 0;
+      }
+
+      for (const entry of this.characters) {
+        if (updateAI) {
+          this.updateAI(entry, this.aiInterval);
+        }
 
         if (entry.mixer) {
           entry.mixer.update(dt);
@@ -593,9 +609,18 @@
         ready: this.ready,
         failed: this.failed,
         error: this.error,
-        modelsLoaded: this.templates.length,
+
+        modelsLoaded: this.template ? 1 : 0,
         peopleCreated: this.characters.length,
-        totalNPCs: this.npcCount
+        totalNPCs: this.npcCount,
+
+        walkAnimation: !!(
+          this.template &&
+          this.findAnimation(
+            this.template.animations || [],
+            /walk|walking|locomotion/i
+          )
+        )
       };
     }
   };
@@ -614,7 +639,7 @@
 
   api.people = People;
 
-  console.log("Little World People V13 ready ❤️");
+  console.log("Little World People V15 ready ❤️");
 
 })();
-       
+          
