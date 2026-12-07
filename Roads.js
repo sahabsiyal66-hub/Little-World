@@ -1,14 +1,16 @@
 
 /* LITTLE WORLD ❤️
-   OPTIMIZED REALISTIC CITY ROADS — V5
-   Three.js r128 compatible
-   Same road layout, fewer draw calls
+   ROADS.JS V6
+   LARGE CITY ROAD NETWORK
+   ORIGINAL ROAD STYLE PRESERVED
+   THREE.JS R128 + MOBILE OPTIMIZED
 */
 
 (function () {
 "use strict";
 
 const T = window.THREE;
+
 if (!T) {
   console.error("Roads.js: Three.js not loaded");
   return;
@@ -17,7 +19,7 @@ if (!T) {
 window.LittleWorld = window.LittleWorld || {};
 
 const roads = new T.Group();
-roads.name = "LittleWorld_OptimizedRoads";
+roads.name = "LittleWorld_LargeCityRoads";
 
 const curbMat = new T.MeshStandardMaterial({
   color: 0xaaa99f,
@@ -69,7 +71,7 @@ function createFallbackAsphalt() {
   const texture = new T.CanvasTexture(canvas);
   texture.wrapS = T.RepeatWrapping;
   texture.wrapT = T.RepeatWrapping;
-  texture.repeat.set(12, 2);
+  texture.repeat.set(24, 2);
   texture.anisotropy = 1;
   return texture;
 }
@@ -81,14 +83,12 @@ const asphaltMat = new T.MeshStandardMaterial({
   metalness: 0
 });
 
-const asphaltLoader = new T.TextureLoader();
-
-asphaltLoader.load(
+new T.TextureLoader().load(
   "./asphalt_04_diff_2k.jpg?v=2",
   function (texture) {
     texture.wrapS = T.RepeatWrapping;
     texture.wrapT = T.RepeatWrapping;
-    texture.repeat.set(12, 2);
+    texture.repeat.set(24, 2);
     texture.anisotropy = 1;
 
     if (T.sRGBEncoding !== undefined) {
@@ -104,13 +104,11 @@ asphaltLoader.load(
   }
 );
 
-/* PLANE INSTANCING
-   Hundreds of markings are drawn in batches.
-*/
+/* INSTANCED ROAD DETAILS */
 
 const planeGeometry = new T.PlaneGeometry(1, 1);
 const batches = {};
-const MAX_INSTANCES = 1000;
+const MAX_INSTANCES = 5000;
 const dummy = new T.Object3D();
 
 function addPlane(width, depth, x, z, y, material) {
@@ -125,6 +123,7 @@ function addPlane(width, depth, x, z, y, material) {
       ),
       used: 0
     };
+
     batches[key].mesh.name = "RoadPlaneBatch";
     batches[key].mesh.castShadow = false;
     batches[key].mesh.receiveShadow = false;
@@ -133,7 +132,7 @@ function addPlane(width, depth, x, z, y, material) {
   const batch = batches[key];
 
   if (batch.used >= MAX_INSTANCES) {
-    console.warn("Road plane batch capacity reached");
+    console.warn("Road batch capacity reached");
     return;
   }
 
@@ -159,11 +158,17 @@ function addBox(width, height, depth, x, y, z, material) {
   return mesh;
 }
 
-/* ROAD SURFACES */
+/* LARGE CITY ROAD GRID */
 
-const ROAD_LENGTH = 360;
+const ROAD_LENGTH = 600;
 const ROAD_WIDTH = 14;
 const ROAD_LEVEL = -0.235;
+
+const roadLines = [];
+
+for (let p = -240; p <= 240; p += 60) {
+  roadLines.push(p);
+}
 
 function createRoadX(z) {
   addPlane(
@@ -179,8 +184,8 @@ function createRoadZ(x) {
   );
 }
 
-[-60, 0, 60].forEach(createRoadX);
-[-60, 0, 60].forEach(createRoadZ);
+roadLines.forEach(createRoadX);
+roadLines.forEach(createRoadZ);
 
 /* CURBS AND SIDEWALKS */
 
@@ -218,12 +223,12 @@ function createCurbsZ(x) {
   });
 }
 
-[-60, 0, 60].forEach(createCurbsX);
-[-60, 0, 60].forEach(createCurbsZ);
+roadLines.forEach(createCurbsX);
+roadLines.forEach(createCurbsZ);
 
 /* DOUBLE YELLOW CENTER LINES */
 
-[-60, 0, 60].forEach(function (z) {
+roadLines.forEach(function (z) {
   [-0.18, 0.18].forEach(function (offset) {
     addPlane(
       ROAD_LENGTH, 0.13,
@@ -232,7 +237,7 @@ function createCurbsZ(x) {
   });
 });
 
-[-60, 0, 60].forEach(function (x) {
+roadLines.forEach(function (x) {
   [-0.18, 0.18].forEach(function (offset) {
     addPlane(
       0.13, ROAD_LENGTH,
@@ -241,9 +246,9 @@ function createCurbsZ(x) {
   });
 });
 
-/* WHITE LANE EDGE MARKINGS */
+/* WHITE ROAD EDGE MARKINGS */
 
-[-60, 0, 60].forEach(function (z) {
+roadLines.forEach(function (z) {
   [-6.35, 6.35].forEach(function (offset) {
     addPlane(
       ROAD_LENGTH, 0.10,
@@ -252,7 +257,7 @@ function createCurbsZ(x) {
   });
 });
 
-[-60, 0, 60].forEach(function (x) {
+roadLines.forEach(function (x) {
   [-6.35, 6.35].forEach(function (offset) {
     addPlane(
       0.10, ROAD_LENGTH,
@@ -263,9 +268,9 @@ function createCurbsZ(x) {
 
 /* DASHED LANE MARKINGS */
 
-[-60, 0, 60].forEach(function (z) {
+roadLines.forEach(function (z) {
   [-3.5, 3.5].forEach(function (offset) {
-    for (let x = -174; x <= 174; x += 12) {
+    for (let x = -294; x <= 294; x += 12) {
       addPlane(
         5.5, 0.11,
         x, z + offset, -0.216, whiteMat
@@ -274,9 +279,9 @@ function createCurbsZ(x) {
   });
 });
 
-[-60, 0, 60].forEach(function (x) {
+roadLines.forEach(function (x) {
   [-3.5, 3.5].forEach(function (offset) {
-    for (let z = -174; z <= 174; z += 12) {
+    for (let z = -294; z <= 294; z += 12) {
       addPlane(
         0.11, 5.5,
         x + offset, z, -0.216, whiteMat
@@ -285,7 +290,7 @@ function createCurbsZ(x) {
   });
 });
 
-/* ZEBRA CROSSINGS */
+/* ZEBRA CROSSINGS AT MAJOR INTERSECTIONS */
 
 function createCrossingX(x, z) {
   for (let i = -5; i <= 5; i++) {
@@ -305,20 +310,20 @@ function createCrossingZ(x, z) {
   }
 }
 
-[-60, 0, 60].forEach(function (x) {
-  [-60, 0, 60].forEach(function (z) {
+for (let x = -240; x <= 240; x += 120) {
+  for (let z = -240; z <= 240; z += 120) {
     createCrossingX(x - 10, z);
     createCrossingX(x + 10, z);
     createCrossingZ(x, z - 10);
     createCrossingZ(x, z + 10);
-  });
-});
+  }
+}
 
 /* SIDEWALK JOINTS */
 
-[-60, 0, 60].forEach(function (z) {
+roadLines.forEach(function (z) {
   [-1, 1].forEach(function (side) {
-    for (let x = -168; x <= 168; x += 12) {
+    for (let x = -288; x <= 288; x += 12) {
       addPlane(
         0.035, 1.85,
         x, z + side * 8.2, -0.203, jointMat
@@ -327,9 +332,9 @@ function createCrossingZ(x, z) {
   });
 });
 
-[-60, 0, 60].forEach(function (x) {
+roadLines.forEach(function (x) {
   [-1, 1].forEach(function (side) {
-    for (let z = -168; z <= 168; z += 12) {
+    for (let z = -288; z <= 288; z += 12) {
       addPlane(
         1.85, 0.035,
         x + side * 8.2, z, -0.203, jointMat
@@ -338,7 +343,7 @@ function createCrossingZ(x, z) {
   });
 });
 
-/* FINALIZE BATCHES */
+/* FINALIZE INSTANCED BATCHES */
 
 Object.keys(batches).forEach(function (key) {
   const batch = batches[key];
@@ -364,7 +369,7 @@ window.LittleWorld.addRoads = function (scene) {
   return true;
 };
 
-console.log("Little World Optimized Roads V5 loaded");
+console.log("Little World Large City Roads V6 ready ❤️");
 
 })();
    
