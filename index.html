@@ -15,7 +15,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html, body {
+html, body, #game {
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -27,7 +27,6 @@ html, body {
 #game {
   position: fixed;
   inset: 0;
-  overflow: hidden;
 }
 
 canvas {
@@ -76,6 +75,22 @@ canvas {
   to { transform: rotate(360deg); }
 }
 
+#startButton {
+  margin-top: 28px;
+  padding: 15px 35px;
+  border: 0;
+  border-radius: 30px;
+  background: #e6bd65;
+  color: #101820;
+  font-size: 17px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+#loadingText {
+  margin-top: 15px;
+}
+
 #error {
   display: none;
   color: #ffaaaa;
@@ -110,21 +125,21 @@ canvas {
 }
 
 @media (orientation: portrait) {
-  #landscape { display: flex; }
+  #landscape.active {
+    display: flex;
+  }
 }
 </style>
 
-<!-- Three.js -->
 <script src="./three.min.js?v=128"></script>
 <script src="./GLTFLoader.js?v=1"></script>
 
-<!-- Little World modules -->
 <script src="./Roads.js?v=6"></script>
 <script src="./Buildings.js?v=13"></script>
 <script src="./Sky.js?v=15"></script>
 <script src="./Ground.js?v=11"></script>
 <script src="./CityObjects.js?v=17"></script>
-<script src="./People.js?v=15"></script>
+<script src="./People.js?v=16"></script>
 <script src="./World.js?v=7"></script>
 </head>
 
@@ -135,15 +150,18 @@ canvas {
 <div id="loading">
   <h1>LITTLE WORLD ❤️</h1>
   <p>Explore • Walk • Run • Drive • Discover</p>
-  <div class="loader"></div>
+  <div class="loader" id="loader"></div>
   <p id="loadingText">3D city load ho rahi hai...</p>
+  <button id="startButton" style="display:none">
+    START GAME ❤️
+  </button>
   <div id="error"></div>
 </div>
 
 <div id="landscape">
   <div>
     <strong>LITTLE WORLD ❤️</strong>
-    Behtar gameplay ke liye mobile ko landscape mode mein ghumayein.
+    Behtar gameplay ke liye landscape mode zaroori hai.
   </div>
 </div>
 
@@ -154,7 +172,19 @@ canvas {
   const loading = document.getElementById("loading");
   const loadingText = document.getElementById("loadingText");
   const errorBox = document.getElementById("error");
+  const startButton = document.getElementById("startButton");
+  const landscape = document.getElementById("landscape");
+  const loaderElement = document.getElementById("loader");
   const game = document.getElementById("game");
+
+  let scene;
+  let camera;
+  let renderer;
+  let worldReady = false;
+  let started = false;
+  let lastFrame = 0;
+
+  const FPS_INTERVAL = 1000 / 30;
 
   function showError(message) {
     errorBox.style.display = "block";
@@ -164,28 +194,14 @@ canvas {
   }
 
   if (!window.THREE) {
-    showError("Three.js load nahi hua. three.min.js file check karein.");
+    showError("Three.js load nahi hua. three.min.js check karein.");
     return;
   }
 
   const T = window.THREE;
 
-  if (!T.WebGLRenderer) {
-    showError("Aapke browser mein WebGL available nahi hai.");
-    return;
-  }
-
-  let scene;
-  let camera;
-  let renderer;
-  let worldReady = false;
-  let animationId = 0;
-  let lastFrame = 0;
-  const FPS_INTERVAL = 1000 / 30;
-
   try {
     scene = new T.Scene();
-
     scene.background = new T.Color(0x91b9d2);
     scene.fog = new T.Fog(0x91b9d2, 380, 850);
 
@@ -230,19 +246,19 @@ canvas {
   }
 
   function resizeGame() {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-
-    camera.aspect = width / height;
+    camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
 
-    renderer.setSize(width, height);
+    renderer.setSize(
+      window.innerWidth,
+      window.innerHeight
+    );
   }
 
   window.addEventListener("resize", resizeGame);
   window.addEventListener("orientationchange", resizeGame);
 
-  // Initialize Little World modules.
+  // Initialize world.
   function initializeWorld() {
     try {
       if (
@@ -250,23 +266,28 @@ canvas {
         !window.LittleWorld.World ||
         typeof window.LittleWorld.World.initialize !== "function"
       ) {
-        throw new Error(
-          "World.js initialize function nahi mili. World.js file check karein."
-        );
+        throw new Error("World.js initialize function nahi mili.");
       }
 
-      const result = window.LittleWorld.World.initialize(scene);
+      const result =
+        window.LittleWorld.World.initialize(scene);
 
       if (result && typeof result.then === "function") {
         result.then(function () {
           worldReady = true;
           loadingText.textContent = "City ready!";
+
+          startButton.style.display = "block";
+          loaderElement.style.display = "none";
         }).catch(function (error) {
-          showError("World loading error: " + error.message);
+          showError("World error: " + error.message);
         });
       } else {
         worldReady = true;
         loadingText.textContent = "City ready!";
+
+        startButton.style.display = "block";
+        loaderElement.style.display = "none";
       }
 
     } catch (error) {
@@ -276,7 +297,7 @@ canvas {
 
   initializeWorld();
 
-  // Camera touch controls.
+  // Camera controls.
   let dragging = false;
   let lastX = 0;
   let lastY = 0;
@@ -308,6 +329,8 @@ canvas {
   const canvas = renderer.domElement;
 
   canvas.addEventListener("pointerdown", function (event) {
+    if (!started) return;
+
     dragging = true;
     lastX = event.clientX;
     lastY = event.clientY;
@@ -341,15 +364,61 @@ canvas {
   canvas.addEventListener("lostpointercapture", stopDragging);
 
   canvas.addEventListener("wheel", function (event) {
+    if (!started) return;
+
     radius += event.deltaY * 0.04;
     updateCamera();
   }, { passive: true });
 
-  // Main game loop.
-  function animate(time) {
-    animationId = requestAnimationFrame(animate);
+  // Fullscreen and automatic landscape.
+  async function startGame() {
 
-    if (!worldReady) return;
+    if (!worldReady || started) return;
+
+    try {
+      if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch (error) {
+      console.log("Fullscreen unavailable:", error);
+    }
+
+    try {
+      if (screen.orientation &&
+          screen.orientation.lock) {
+        await screen.orientation.lock("landscape");
+      }
+    } catch (error) {
+      console.log("Landscape lock unavailable:", error);
+    }
+
+    started = true;
+
+    loading.style.display = "none";
+
+    resizeGame();
+    updateCamera();
+  }
+
+  startButton.addEventListener("click", startGame);
+
+  function checkOrientation() {
+    if (!started) return;
+
+    const portrait =
+      window.innerHeight > window.innerWidth;
+
+    landscape.classList.toggle("active", portrait);
+  }
+
+  window.addEventListener("resize", checkOrientation);
+  window.addEventListener("orientationchange", checkOrientation);
+
+  // Main animation loop.
+  function animate(time) {
+    requestAnimationFrame(animate);
+
+    if (!started || !worldReady) return;
 
     if (time - lastFrame < FPS_INTERVAL) return;
     lastFrame = time;
@@ -358,7 +427,6 @@ canvas {
       const api = window.LittleWorld;
 
       if (
-        api &&
         api.World &&
         typeof api.World.update === "function"
       ) {
@@ -366,7 +434,6 @@ canvas {
       }
 
       if (
-        api &&
         api.Sky &&
         typeof api.Sky.update === "function"
       ) {
@@ -374,7 +441,6 @@ canvas {
       }
 
       if (
-        api &&
         api.People &&
         typeof api.People.update === "function"
       ) {
@@ -390,20 +456,8 @@ canvas {
 
   requestAnimationFrame(animate);
 
-  // Hide loading screen after successful initialization.
-  const checkReady = setInterval(function () {
-    if (worldReady) {
-      clearInterval(checkReady);
-
-      setTimeout(function () {
-        loading.style.display = "none";
-      }, 700);
-    }
-  }, 250);
-
 })();
 </script>
 
 </body>
-   </html>
- 
+</html>
