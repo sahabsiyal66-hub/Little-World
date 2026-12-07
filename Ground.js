@@ -1,7 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   GROUND.JS V10
-   LUSH NATURAL GREEN CITY GROUND
+   GROUND.JS V11
+   HUGE OPEN WORLD CITY GROUND
+   ORIGINAL GRASS TEXTURE AND COLOR PRESERVED
    THREE.JS R128 + MOBILE OPTIMIZED
 */
 
@@ -20,7 +21,7 @@ const api = window.LittleWorld = window.LittleWorld || {};
 const ground = new T.Group();
 ground.name = "LittleWorld_City_Grass";
 
-// Rich natural green fallback
+// Original grass material — unchanged
 const grassMaterial = new T.MeshStandardMaterial({
   color: 0x527d3d,
   roughness: 1,
@@ -38,7 +39,9 @@ loader.load(
     texture.wrapS = T.RepeatWrapping;
     texture.wrapT = T.RepeatWrapping;
 
-    texture.repeat.set(12, 12);
+    // More texture coverage for the expanded world
+    texture.repeat.set(36, 36);
+
     texture.anisotropy = 1;
     texture.magFilter = T.LinearFilter;
     texture.minFilter = T.LinearMipmapLinearFilter;
@@ -51,12 +54,10 @@ loader.load(
     texture.needsUpdate = true;
 
     grassMaterial.map = texture;
-
-    // Natural green tint
     grassMaterial.color.set(0x8cae68);
     grassMaterial.needsUpdate = true;
 
-    console.log("Little World: Natural green grass loaded ❤️");
+    console.log("Little World: Original natural grass loaded ❤️");
   },
 
   undefined,
@@ -70,9 +71,14 @@ loader.load(
   }
 );
 
-// Large continuous city ground
+// Expanded continuous city ground
+const CITY_GROUND_SIZE = 1200;
+
 const cityGrass = new T.Mesh(
-  new T.PlaneGeometry(440, 440),
+  new T.PlaneGeometry(
+    CITY_GROUND_SIZE,
+    CITY_GROUND_SIZE
+  ),
   grassMaterial
 );
 
@@ -100,7 +106,7 @@ api.addGround = function (scene) {
   return true;
 };
 
-console.log("Little World Ground V10 ready ❤️");
+console.log("Little World Huge Ground V11 ready ❤️");
 
 })();
- 
+   
