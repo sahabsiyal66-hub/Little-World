@@ -1,9 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   PEOPLE SYSTEM V12
+   PEOPLE SYSTEM V13
+   Staged Loading + Lightweight NPC AI
    Three.js r128
-   10 Optimized NPCs
-   Three Ara FBX Models
 */
 
 (function () {
@@ -12,7 +11,7 @@
   const T = window.THREE;
 
   if (!T) {
-    console.error("People V12: THREE.js missing.");
+    console.error("People V13: THREE.js missing.");
     return;
   }
 
@@ -21,13 +20,13 @@
 
   const People = {
     scene: null,
+
     ready: false,
     loading: false,
     failed: false,
     error: null,
 
     npcCount: 10,
-
     templates: [],
     characters: [],
 
@@ -62,18 +61,39 @@
 
     loadScript: function (url) {
       return new Promise(function (resolve, reject) {
-        const script = document.createElement("script");
+        const existing = document.querySelector(
+          'script[src="' + url + '"]'
+        );
 
+        if (existing) {
+          if (existing.dataset.loaded === "yes") {
+            resolve();
+            return;
+          }
+
+          existing.addEventListener("load", resolve, {
+            once: true
+          });
+
+          existing.addEventListener("error", function () {
+            reject(new Error("Script failed: " + url));
+          }, { once: true });
+
+          return;
+        }
+
+        const script = document.createElement("script");
         script.src = url;
         script.async = false;
 
         script.onload = function () {
+          script.dataset.loaded = "yes";
           resolve();
         };
 
         script.onerror = function () {
           script.remove();
-          reject(new Error("Script load failed: " + url));
+          reject(new Error("Script failed: " + url));
         };
 
         document.head.appendChild(script);
@@ -86,7 +106,6 @@
       for (const url of urls) {
         try {
           await this.loadScript(url);
-          console.log("Dependency loaded:", url);
           return;
         } catch (error) {
           lastError = error;
@@ -105,10 +124,7 @@
         throw new Error("FBXLoader missing.");
       }
 
-      if (
-        !T.SkeletonUtils ||
-        !T.SkeletonUtils.clone
-      ) {
+      if (!T.SkeletonUtils || !T.SkeletonUtils.clone) {
         throw new Error("SkeletonUtils missing.");
       }
     },
@@ -119,14 +135,12 @@
       return new Promise(function (resolve, reject) {
         loader.load(
           url,
-          resolve,
+          function (model) {
+            resolve(model);
+          },
           undefined,
           function (error) {
-            reject(
-              new Error(
-                "FBX load failed: " + url
-              )
-            );
+            reject(new Error("FBX load failed: " + url));
           }
         );
       });
@@ -148,6 +162,7 @@
 
         materials.forEach(function (material) {
           if (!material) return;
+
           material.side = T.FrontSide;
           material.needsUpdate = true;
         });
@@ -163,7 +178,7 @@
       box.getSize(size);
 
       if (size.y <= 0) {
-        throw new Error("FBX model height invalid.");
+        throw new Error("Invalid FBX model height.");
       }
 
       model.scale.multiplyScalar(1.7 / size.y);
@@ -181,149 +196,315 @@
       return model;
     },
 
-    findAnimation: function (clips) {
+    findClip: function (clips, pattern) {
       if (!clips || !clips.length) return null;
 
       return clips.find(function (clip) {
-        return /walk|walking|run|running/i.test(
-          clip.name || ""
+        return pattern.test(clip.name || "");
+      }) || null;
+    },
+
+    prepareTemplate: function (model) {
+      const clips = model.animations || [];
+
+      console.log(
+        "NPC animation names:",
+        clips.map(function (clip) {
+          return clip.name;
+        })
+      );
+
+      return {
+        model: model,
+        clips: clips,
+        walk: this.findClip(
+          clips,
+          /walk|walking|locomotion/i
+        ),
+        idle: this.findClip(
+          clips,
+          /idle|stand|standing/i
+        ),
+        wave: this.findClip(
+          clips,
+          /wave|hello|greet/i
+        )
+      };
+    },
+
+    createNPC: function (template, index) {
+      const character =
+        T.SkeletonUtils.clone(template.model);
+
+      const angle =
+        (index / this.npcCount) * Math.PI * 2;
+
+      const radius = 15 + (index % 3) * 5;
+
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+
+      character.position.set(x, 0, z);
+
+      const direction =
+        Math.random() * Math.PI * 2;
+
+      character.rotation.y = direction;
+
+      character.traverse(function (object) {
+        if (object.isMesh) {
+          object.castShadow = false;
+          object.receiveShadow = false;
+        }
+      });
+
+      const data = {
+        npc: true,
+        direction: direction,
+
+        speed: 0.35 + Math.random() * 0.2,
+
+        originX: x,
+        originZ: z,
+        radius: 5 + Math.random() * 5,
+
+        state: "walk",
+        stateTimer: 3 + Math.random() * 5,
+
+        mood: "happy",
+        moodTimer: 10 + Math.random() * 10,
+
+        socialTimer: 0,
+        socialTarget: null,
+
+        walkAction: null,
+        idleAction: null,
+        waveAction: null,
+        activeAction: null
+      };
+
+      character.userData = data;
+
+      const mixer = new T.AnimationMixer(character);
+
+      if (template.walk) {
+        data.walkAction = mixer.clipAction(template.walk);
+        data.walkAction.setEffectiveTimeScale(1);
+      }
+
+      if (template.idle) {
+        data.idleAction = mixer.clipAction(template.idle);
+      }
+
+      if (template.wave) {
+        data.waveAction = mixer.clipAction(template.wave);
+      }
+
+      this.scene.add(character);
+
+      const entry = {
+        object: character,
+        mixer: mixer,
+        data: data
+      };
+
+      this.characters.push(entry);
+
+      if (data.walkAction) {
+        this.playAction(entry, data.walkAction);
+      } else if (data.idleAction) {
+        this.playAction(entry, data.idleAction);
+      }
+
+      return entry;
+    },
+
+    playAction: function (entry, action) {
+      if (!action || entry.data.activeAction === action) {
+        return;
+      }
+
+      if (entry.data.activeAction) {
+        entry.data.activeAction.fadeOut(0.2);
+      }
+
+      action.reset();
+      action.fadeIn(0.2);
+      action.play();
+
+      entry.data.activeAction = action;
+    },
+
+    addBatch: function (template, amount) {
+      for (let i = 0; i < amount; i++) {
+        if (this.characters.length >= this.npcCount) {
+          break;
+        }
+
+        this.createNPC(
+          template,
+          this.characters.length
         );
-      }) || clips[0];
+      }
+
+      this.ready = this.characters.length > 0;
     },
 
     loadAllModels: async function () {
       await this.loadDependencies();
 
-      for (let i = 0; i < this.models.length; i++) {
-        const url = this.models[i];
+      // Pehle model se NPCs foran dikhana shuru.
+      console.log("Loading first NPC model...");
 
-        console.log("Loading NPC:", url);
+      const firstModel = await this.loadModel(this.models[0]);
 
-        const model = await this.loadModel(url);
+      this.prepareModel(firstModel);
 
-        this.prepareModel(model);
+      const firstTemplate = this.prepareTemplate(firstModel);
 
-        this.templates.push({
-          model: model,
-          clips: model.animations || []
-        });
-      }
+      this.templates.push(firstTemplate);
 
-      if (this.templates.length !== 3) {
-        throw new Error("All 3 FBX models required.");
-      }
+      this.addBatch(firstTemplate, 4);
 
-      this.createNPCs();
+      console.log("First 4 NPCs visible.");
 
-      this.ready = true;
+      // Doosra model background loading sequence mein.
+      const secondModel = await this.loadModel(this.models[1]);
+
+      this.prepareModel(secondModel);
+
+      const secondTemplate = this.prepareTemplate(secondModel);
+
+      this.templates.push(secondTemplate);
+
+      this.addBatch(secondTemplate, 3);
+
+      console.log("7 NPCs visible.");
+
+      // Teesra model.
+      const thirdModel = await this.loadModel(this.models[2]);
+
+      this.prepareModel(thirdModel);
+
+      const thirdTemplate = this.prepareTemplate(thirdModel);
+
+      this.templates.push(thirdTemplate);
+
+      this.addBatch(thirdTemplate, 3);
+
       this.loading = false;
+      this.ready = true;
 
-      console.log("10 NPCs ready ❤️");
+      console.log("All 10 NPCs ready ❤️");
     },
 
-    createNPCs: function () {
-      for (let i = 0; i < this.npcCount; i++) {
-        const template =
-          this.templates[i % this.templates.length];
+    setMood: function (entry, mood) {
+      const data = entry.data;
 
-        const character =
-          T.SkeletonUtils.clone(template.model);
+      data.mood = mood;
 
-        const angle =
-          (i / this.npcCount) * Math.PI * 2;
+      // Facial expressions sirf tab jab model mein
+      // matching facial morph targets maujood hon.
+      entry.object.traverse(function (object) {
+        if (!object.morphTargetDictionary ||
+            !object.morphTargetInfluences) {
+          return;
+        }
 
-        const radius = 15 + (i % 3) * 5;
-
-        const x = Math.cos(angle) * radius;
-        const z = Math.sin(angle) * radius;
-
-        character.position.set(x, 0, z);
-
-        const direction =
-          Math.random() * Math.PI * 2;
-
-        character.rotation.y = direction;
-
-        character.userData = {
-          npc: true,
-          direction: direction,
-          speed: 0.45 + Math.random() * 0.25,
-          turnTimer: 2 + Math.random() * 4,
-          originX: x,
-          originZ: z,
-          radius: 5 + Math.random() * 5
-        };
-
-        this.scene.add(character);
-
-        let mixer = null;
-
-        const clip = this.findAnimation(
-          template.clips
+        const names = Object.keys(
+          object.morphTargetDictionary
         );
 
-        if (clip) {
-          mixer = new T.AnimationMixer(character);
-          mixer.clipAction(clip).play();
-        }
+        names.forEach(function (name) {
+          const key = name.toLowerCase();
 
-        this.characters.push({
-          object: character,
-          mixer: mixer
+          let value = 0;
+
+          if (
+            mood === "happy" &&
+            /smile|happy|joy/i.test(key)
+          ) {
+            value = 0.65;
+          }
+
+          if (
+            mood === "angry" &&
+            /angry|frown|mad/i.test(key)
+          ) {
+            value = 0.65;
+          }
+
+          if (
+            mood === "sad" &&
+            /sad|frown/i.test(key)
+          ) {
+            value = 0.55;
+          }
+
+          if (
+            mood === "surprised" &&
+            /surprise|shock/i.test(key)
+          ) {
+            value = 0.65;
+          }
+
+          object.morphTargetInfluences[
+            object.morphTargetDictionary[name]
+          ] = value;
         });
-      }
-    },
-
-    addPeople: function (scene) {
-      if (!scene || !scene.isScene) {
-        console.error("People: invalid scene.");
-        return false;
-      }
-
-      if (this.scene === scene) {
-        return true;
-      }
-
-      this.scene = scene;
-      this.loading = true;
-      this.failed = false;
-      this.ready = false;
-      this.error = null;
-
-      this.loadAllModels().catch((error) => {
-        this.failed = true;
-        this.loading = false;
-        this.error = error.message || String(error);
-
-        console.error("NPC ERROR:", error);
       });
-
-      return true;
     },
 
-    updatePeople: function (delta) {
-      if (!this.ready) return;
+    updateAI: function (entry, dt) {
+      const character = entry.object;
+      const data = entry.data;
 
-      const dt = Math.min(
-        Math.max(Number(delta) || 0, 0),
-        0.05
-      );
+      data.stateTimer -= dt;
+      data.moodTimer -= dt;
 
-      for (let i = 0; i < this.characters.length; i++) {
-        const entry = this.characters[i];
-        const character = entry.object;
-        const data = character.userData;
+      if (data.moodTimer <= 0) {
+        const moods = [
+          "happy",
+          "calm",
+          "curious",
+          "surprised",
+          "sad"
+        ];
 
-        data.turnTimer -= dt;
+        this.setMood(
+          entry,
+          moods[Math.floor(Math.random() * moods.length)]
+        );
 
-        if (data.turnTimer <= 0) {
+        data.moodTimer = 12 + Math.random() * 15;
+      }
+
+      // Kabhi rukna, kabhi idhar udhar dekhna.
+      if (data.stateTimer <= 0) {
+        const choice = Math.random();
+
+        if (choice < 0.25) {
+          data.state = "idle";
+          data.stateTimer = 1.5 + Math.random() * 2.5;
+
+          if (data.idleAction) {
+            this.playAction(entry, data.idleAction);
+          }
+        } else {
+          data.state = "walk";
           data.direction +=
-            (Math.random() - 0.5) * 1.5;
+            (Math.random() - 0.5) * 2;
 
-          data.turnTimer =
-            2 + Math.random() * 4;
+          data.stateTimer = 3 + Math.random() * 5;
+
+          if (data.walkAction) {
+            this.playAction(entry, data.walkAction);
+          }
         }
+      }
 
+      // NPCs ek doosre ke paas aakar ruk sakte hain.
+      if (data.state === "walk") {
         const nextX =
           character.position.x +
           Math.sin(data.direction) * data.speed * dt;
@@ -348,6 +529,57 @@
           Math.sin(data.direction),
           Math.cos(data.direction)
         );
+      }
+
+      if (data.state === "idle") {
+        // Ruk kar halki si direction change.
+        character.rotation.y +=
+          Math.sin(Date.now() * 0.0005) * dt * 0.15;
+      }
+    },
+
+    addPeople: function (scene) {
+      if (!scene || !scene.isScene) {
+        console.error("People: invalid scene.");
+        return false;
+      }
+
+      if (this.scene === scene) {
+        return true;
+      }
+
+      this.scene = scene;
+      this.loading = true;
+      this.failed = false;
+      this.ready = false;
+      this.error = null;
+
+      this.templates = [];
+      this.characters = [];
+
+      this.loadAllModels().catch((error) => {
+        this.failed = true;
+        this.loading = false;
+        this.error = error.message || String(error);
+
+        console.error("NPC ERROR:", error);
+      });
+
+      return true;
+    },
+
+    updatePeople: function (delta) {
+      if (!this.characters.length) return;
+
+      const dt = Math.min(
+        Math.max(Number(delta) || 0, 0),
+        0.05
+      );
+
+      for (let i = 0; i < this.characters.length; i++) {
+        const entry = this.characters[i];
+
+        this.updateAI(entry, dt);
 
         if (entry.mixer) {
           entry.mixer.update(dt);
@@ -362,7 +594,8 @@
         failed: this.failed,
         error: this.error,
         modelsLoaded: this.templates.length,
-        peopleCreated: this.characters.length
+        peopleCreated: this.characters.length,
+        totalNPCs: this.npcCount
       };
     }
   };
@@ -381,7 +614,7 @@
 
   api.people = People;
 
-  console.log("Little World People V12 ready ❤️");
+  console.log("Little World People V13 ready ❤️");
 
 })();
-     
+       
