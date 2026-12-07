@@ -54,6 +54,19 @@ canvas{
  font-size:16px;
 }
 
+#npcStatus{
+ position:fixed;
+ bottom:12px;
+ left:12px;
+ color:white;
+ background:rgba(0,0,0,.65);
+ padding:7px 10px;
+ border-radius:8px;
+ font:12px Arial;
+ z-index:5;
+ pointer-events:none;
+}
+
 #brand{
  position:fixed;
  top:12px;
@@ -102,6 +115,7 @@ html.force-landscape canvas{
 </div>
 
 <div id="brand">LITTLE WORLD ❤️</div>
+<div id="npcStatus">NPCs: Loading...</div>
 
 <!-- GAME MODULES -->
 
@@ -114,10 +128,10 @@ html.force-landscape canvas{
 <script src="Ground.js?v=35"></script>
 <script src="CityObjects.js?v=16"></script>
 
-<!-- UPDATED PEOPLE MODULE -->
-<script src="People.js?v=6"></script>
+<!-- PEOPLE SYSTEM V10 -->
+<script src="People.js?v=10"></script>
 
-<!-- UPDATED WORLD MANAGER -->
+<!-- WORLD MANAGER -->
 <script src="World.js?v=6"></script>
 
 <script>
@@ -127,6 +141,7 @@ html.force-landscape canvas{
 const loading=document.getElementById("loading");
 const startScreen=document.getElementById("startScreen");
 const startButton=document.getElementById("startButton");
+const npcStatus=document.getElementById("npcStatus");
 
 function errorMessage(message){
  loading.style.display="flex";
@@ -188,6 +203,11 @@ if(!T.GLTFLoader){
  return;
 }
 
+if(!window.LittleWorld || !window.LittleWorld.World){
+ errorMessage("World.js load nahi hui");
+ return;
+}
+
 updateOrientationMode();
 
 const scene=new T.Scene();
@@ -229,12 +249,9 @@ const renderer=new T.WebGLRenderer({
  powerPreference:"high-performance"
 });
 
-const mobilePixelRatio=Math.min(
- window.devicePixelRatio||1,
- 2
+renderer.setPixelRatio(
+ Math.min(window.devicePixelRatio||1,2)
 );
-
-renderer.setPixelRatio(mobilePixelRatio);
 
 renderer.setSize(
  initialSize.width,
@@ -256,12 +273,7 @@ if(T.SRGBColorSpace!==undefined && "outputColorSpace" in renderer){
 
 document.body.appendChild(renderer.domElement);
 
-/* WORLD INITIALIZATION */
-
-if(!window.LittleWorld || !window.LittleWorld.World){
- errorMessage("World.js load nahi hui");
- return;
-}
+/* INITIALIZE WORLD */
 
 const ready=window.LittleWorld.World.initialize(scene);
 
@@ -270,7 +282,7 @@ if(!ready){
 
  errorMessage(
   "World modules error: "+
-  (status.error || "Unknown module error")
+  (status.error||"Unknown error")
  );
 
  return;
@@ -424,7 +436,7 @@ window.addEventListener("orientationchange",()=>{
  setTimeout(resize,250);
 });
 
-/* FULLSCREEN AND LANDSCAPE */
+/* START GAME */
 
 startButton.addEventListener("click",async()=>{
  startButton.disabled=true;
@@ -454,6 +466,30 @@ startButton.addEventListener("click",async()=>{
  startButton.textContent="START GAME";
 });
 
+/* NPC STATUS */
+
+function updateNPCStatus(){
+ const status=window.LittleWorld.getPeopleStatus
+  ? window.LittleWorld.getPeopleStatus()
+  : null;
+
+ if(!status){
+  npcStatus.textContent="NPC system unavailable";
+  return;
+ }
+
+ if(status.failed){
+  npcStatus.textContent="NPC Error: "+status.error;
+ }else if(status.ready){
+  npcStatus.textContent=
+   "NPCs: "+status.peopleCreated+" active";
+ }else{
+  npcStatus.textContent=
+   "NPCs: Loading models ("+
+   status.modelsLoaded+"/3)";
+ }
+}
+
 /* ANIMATION */
 
 const FPS_LIMIT=60;
@@ -461,9 +497,9 @@ const FRAME_INTERVAL=1000/FPS_LIMIT;
 
 let lastFrame=0;
 let skyTimer=0;
+let statusTimer=0;
 
 const SKY_UPDATE_INTERVAL=0.10;
-
 const clock=new T.Clock();
 
 function animate(time){
@@ -473,16 +509,19 @@ function animate(time){
 
  lastFrame=time;
 
- const delta=Math.min(
-  clock.getDelta(),
-  0.05
- );
+ const delta=Math.min(clock.getDelta(),0.05);
 
  skyTimer+=delta;
+ statusTimer+=delta;
 
  if(skyTimer>=SKY_UPDATE_INTERVAL){
   window.LittleWorld.World.update(skyTimer);
   skyTimer=0;
+ }
+
+ if(statusTimer>=1){
+  updateNPCStatus();
+  statusTimer=0;
  }
 
  renderer.render(scene,camera);
@@ -497,6 +536,8 @@ requestAnimationFrame(animate);
 
 loading.style.display="none";
 startScreen.style.display="flex";
+
+console.log("Little World V10 started ❤️");
 
 }catch(e){
  errorMessage("Game error: "+e.message);
