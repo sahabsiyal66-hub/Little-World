@@ -1,9 +1,9 @@
 
 /* LITTLE WORLD ❤️
-   PEOPLE SYSTEM V11
+   PEOPLE SYSTEM V12
    Three.js r128
-   Three Ara FBX NPC Models
-   FBX + Animation Support
+   10 Optimized NPCs
+   Three Ara FBX Models
 */
 
 (function () {
@@ -12,7 +12,7 @@
   const T = window.THREE;
 
   if (!T) {
-    console.error("PEOPLE ERROR: THREE.js not found.");
+    console.error("People V12: THREE.js missing.");
     return;
   }
 
@@ -26,11 +26,10 @@
     failed: false,
     error: null,
 
+    npcCount: 10,
+
     templates: [],
     characters: [],
-    mixers: [],
-
-    npcCount: 24,
 
     models: [
       "./Athletic_man.fbx",
@@ -61,7 +60,7 @@
       ]
     ],
 
-    loadOneScript: function (url) {
+    loadScript: function (url) {
       return new Promise(function (resolve, reject) {
         const script = document.createElement("script");
 
@@ -69,57 +68,48 @@
         script.async = false;
 
         script.onload = function () {
-          resolve(url);
+          resolve();
         };
 
         script.onerror = function () {
           script.remove();
-
-          reject(
-            new Error("Script load failed: " + url)
-          );
+          reject(new Error("Script load failed: " + url));
         };
 
         document.head.appendChild(script);
       });
     },
 
-    loadScriptWithFallback: async function (urls) {
+    loadDependency: async function (urls) {
       let lastError = null;
 
       for (const url of urls) {
         try {
-          await this.loadOneScript(url);
-          console.log("NPC dependency loaded:", url);
+          await this.loadScript(url);
+          console.log("Dependency loaded:", url);
           return;
         } catch (error) {
           lastError = error;
-          console.warn("Trying backup CDN:", url);
         }
       }
 
-      throw lastError ||
-        new Error("NPC dependency load failed.");
+      throw lastError || new Error("Dependency failed.");
     },
 
     loadDependencies: async function () {
       for (const urls of this.dependencies) {
-        await this.loadScriptWithFallback(urls);
+        await this.loadDependency(urls);
       }
 
       if (!T.FBXLoader) {
-        throw new Error(
-          "FBXLoader load nahi hua."
-        );
+        throw new Error("FBXLoader missing.");
       }
 
       if (
         !T.SkeletonUtils ||
-        typeof T.SkeletonUtils.clone !== "function"
+        !T.SkeletonUtils.clone
       ) {
-        throw new Error(
-          "SkeletonUtils load nahi hua."
-        );
+        throw new Error("SkeletonUtils missing.");
       }
     },
 
@@ -129,38 +119,12 @@
       return new Promise(function (resolve, reject) {
         loader.load(
           url,
-
-          function (model) {
-            resolve(model);
-          },
-
-          function (progress) {
-            if (
-              progress &&
-              progress.total > 0
-            ) {
-              const percent = Math.round(
-                progress.loaded /
-                progress.total * 100
-              );
-
-              console.log(
-                "NPC model loading:",
-                percent + "%",
-                url
-              );
-            }
-          },
-
+          resolve,
+          undefined,
           function (error) {
             reject(
               new Error(
-                "FBX load failed: " +
-                url +
-                " " +
-                (error && error.message
-                  ? error.message
-                  : "")
+                "FBX load failed: " + url
               )
             );
           }
@@ -172,20 +136,18 @@
       model.traverse(function (object) {
         if (!object.isMesh) return;
 
-        object.castShadow = true;
-        object.receiveShadow = true;
+        object.castShadow = false;
+        object.receiveShadow = false;
+        object.frustumCulled = true;
 
         if (!object.material) return;
 
-        const materials = Array.isArray(
-          object.material
-        )
+        const materials = Array.isArray(object.material)
           ? object.material
           : [object.material];
 
         materials.forEach(function (material) {
           if (!material) return;
-
           material.side = T.FrontSide;
           material.needsUpdate = true;
         });
@@ -199,22 +161,15 @@
       const center = new T.Vector3();
 
       box.getSize(size);
-      box.getCenter(center);
 
       if (size.y <= 0) {
-        throw new Error(
-          "FBX model ki height zero hai."
-        );
+        throw new Error("FBX model height invalid.");
       }
 
-      const scale = 1.75 / size.y;
-
-      model.scale.multiplyScalar(scale);
-
+      model.scale.multiplyScalar(1.7 / size.y);
       model.updateMatrixWorld(true);
 
       box = new T.Box3().setFromObject(model);
-
       box.getCenter(center);
 
       model.position.x -= center.x;
@@ -226,58 +181,36 @@
       return model;
     },
 
-    chooseAnimation: function (clips) {
-      if (!clips || clips.length === 0) {
-        return null;
-      }
+    findAnimation: function (clips) {
+      if (!clips || !clips.length) return null;
 
-      const preferred = clips.find(function (clip) {
+      return clips.find(function (clip) {
         return /walk|walking|run|running/i.test(
           clip.name || ""
         );
-      });
-
-      return preferred || clips[0];
+      }) || clips[0];
     },
 
     loadAllModels: async function () {
-      console.log(
-        "Little World: NPC loading started ❤️"
-      );
-
       await this.loadDependencies();
 
       for (let i = 0; i < this.models.length; i++) {
         const url = this.models[i];
 
-        console.log(
-          "Loading FBX:",
-          url
-        );
+        console.log("Loading NPC:", url);
 
         const model = await this.loadModel(url);
 
         this.prepareModel(model);
 
-        const clips = model.animations || [];
-
         this.templates.push({
           model: model,
-          clips: clips
+          clips: model.animations || []
         });
-
-        console.log(
-          "FBX loaded:",
-          url,
-          "Animations:",
-          clips.length
-        );
       }
 
       if (this.templates.length !== 3) {
-        throw new Error(
-          "Teeno FBX models load nahi hue."
-        );
+        throw new Error("All 3 FBX models required.");
       }
 
       this.createNPCs();
@@ -285,46 +218,24 @@
       this.ready = true;
       this.loading = false;
 
-      console.log(
-        "Little World: " +
-        this.characters.length +
-        " NPCs ready ❤️"
-      );
+      console.log("10 NPCs ready ❤️");
     },
 
     createNPCs: function () {
-      if (!this.scene) {
-        throw new Error("Scene missing.");
-      }
-
-      for (
-        let i = 0;
-        i < this.npcCount;
-        i++
-      ) {
-        const templateIndex =
-          i % this.templates.length;
-
+      for (let i = 0; i < this.npcCount; i++) {
         const template =
-          this.templates[templateIndex];
+          this.templates[i % this.templates.length];
 
         const character =
-          T.SkeletonUtils.clone(
-            template.model
-          );
+          T.SkeletonUtils.clone(template.model);
 
         const angle =
-          (i / this.npcCount) *
-          Math.PI * 2;
+          (i / this.npcCount) * Math.PI * 2;
 
-        const radius =
-          16 + (i % 5) * 4;
+        const radius = 15 + (i % 3) * 5;
 
-        const x =
-          Math.cos(angle) * radius;
-
-        const z =
-          Math.sin(angle) * radius;
+        const x = Math.cos(angle) * radius;
+        const z = Math.sin(angle) * radius;
 
         character.position.set(x, 0, z);
 
@@ -336,56 +247,36 @@
         character.userData = {
           npc: true,
           direction: direction,
-          speed: 0.55 + Math.random() * 0.4,
+          speed: 0.45 + Math.random() * 0.25,
           turnTimer: 2 + Math.random() * 4,
           originX: x,
           originZ: z,
-          radius: 5 + Math.random() * 7
+          radius: 5 + Math.random() * 5
         };
 
         this.scene.add(character);
 
         let mixer = null;
-        let animationName = "None";
 
-        const clip = this.chooseAnimation(
+        const clip = this.findAnimation(
           template.clips
         );
 
         if (clip) {
-          mixer = new T.AnimationMixer(
-            character
-          );
-
-          const action =
-            mixer.clipAction(clip);
-
-          action.play();
-
-          animationName = clip.name || "Animation";
-
-          this.mixers.push(mixer);
+          mixer = new T.AnimationMixer(character);
+          mixer.clipAction(clip).play();
         }
 
         this.characters.push({
           object: character,
-          mixer: mixer,
-          animation: animationName
+          mixer: mixer
         });
       }
-
-      console.log(
-        "NPCs added to scene:",
-        this.characters.length
-      );
     },
 
     addPeople: function (scene) {
       if (!scene || !scene.isScene) {
-        console.error(
-          "People: invalid scene."
-        );
-
+        console.error("People: invalid scene.");
         return false;
       }
 
@@ -402,15 +293,9 @@
       this.loadAllModels().catch((error) => {
         this.failed = true;
         this.loading = false;
-        this.ready = false;
+        this.error = error.message || String(error);
 
-        this.error =
-          error.message || String(error);
-
-        console.error(
-          "LITTLE WORLD NPC ERROR:",
-          error
-        );
+        console.error("NPC ERROR:", error);
       });
 
       return true;
@@ -424,46 +309,33 @@
         0.05
       );
 
-      for (
-        let i = 0;
-        i < this.characters.length;
-        i++
-      ) {
+      for (let i = 0; i < this.characters.length; i++) {
         const entry = this.characters[i];
-
         const character = entry.object;
         const data = character.userData;
-
-        if (!data) continue;
 
         data.turnTimer -= dt;
 
         if (data.turnTimer <= 0) {
           data.direction +=
-            (Math.random() - 0.5) * 1.8;
+            (Math.random() - 0.5) * 1.5;
 
           data.turnTimer =
             2 + Math.random() * 4;
         }
 
-        const speed = data.speed;
-
         const nextX =
           character.position.x +
-          Math.sin(data.direction) *
-          speed * dt;
+          Math.sin(data.direction) * data.speed * dt;
 
         const nextZ =
           character.position.z +
-          Math.cos(data.direction) *
-          speed * dt;
+          Math.cos(data.direction) * data.speed * dt;
 
         const dx = nextX - data.originX;
         const dz = nextZ - data.originZ;
 
-        const distance = Math.sqrt(
-          dx * dx + dz * dz
-        );
+        const distance = Math.sqrt(dx * dx + dz * dz);
 
         if (distance > data.radius) {
           data.direction += Math.PI;
@@ -509,9 +381,7 @@
 
   api.people = People;
 
-  console.log(
-    "Little World People V11 ready ❤️"
-  );
+  console.log("Little World People V12 ready ❤️");
 
 })();
-           
+     
