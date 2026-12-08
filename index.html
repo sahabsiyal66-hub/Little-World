@@ -104,8 +104,8 @@ canvas {
 <script src="./Buildings.js?v=14"></script>
 <script src="./Sky.js?v=15"></script>
 <script src="./Ground.js?v=11"></script>
-<script src="./CityObjects.js?v=17"></script>
-<script src="./People.js?v=16"></script>
+<script src="./CityObjects.js?v=18"></script>
+<script src="./People.js?v=17"></script>
 <script src="./World.js?v=7"></script>
 </head>
 
@@ -407,11 +407,6 @@ canvas {
 
     try {
       const api = window.LittleWorld;
-
-      /*
-        World.update ko seconds mein delta milta hai.
-        Sky aur People ko dobara alag update nahi karna.
-      */
 
       if (
         api.World &&
