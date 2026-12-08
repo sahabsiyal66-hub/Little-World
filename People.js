@@ -1,9 +1,10 @@
 
 /* ==========================================
    LITTLE WORLD ❤️
-   PEOPLE SYSTEM V20
+   PEOPLE SYSTEM V19.1
    16 NPCs: 8 Male + 8 Female
-   NEW GLB MODELS + Lightweight AI
+   Original FBX + GLB models
+   Walking animation + lightweight AI
    Three.js r128 / Android friendly
    ========================================== */
 
@@ -13,7 +14,7 @@
   const T = window.THREE;
 
   if (!T) {
-    console.error("People V20: THREE.js missing");
+    console.error("People V19.1: THREE.js missing");
     return;
   }
 
@@ -27,35 +28,141 @@
     error: null,
 
     npcCount: 16,
+    maleModel: "./Athletic_man.fbx",
+    femaleModel: "./casual-woman.glb",
 
-    maleModel: "./little-world-male.glb",
-    femaleModel: "./little-world-female.glb",
-
-    templates: {
-      male: null,
-      female: null
-    },
-
+    templates: { male: null, female: null },
     characters: [],
 
     lastTime: 0,
     lastAIUpdate: 0,
     aiInterval: 0.30,
 
+    dependencies: [
+      "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/fflate.min.js",
+      "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/curves/NURBSUtils.js",
+      "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/curves/NURBSCurve.js",
+      "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js",
+      "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"
+    ],
+
     log: function () {
       console.log.apply(console, arguments);
     },
 
-    loadModel: function (url, label) {
+    loadScript: function (url) {
+      return new Promise(function (resolve, reject) {
+        const scripts = document.getElementsByTagName("script");
+
+        for (let i = 0; i < scripts.length; i++) {
+          const old = scripts[i];
+
+          if (old.src === url) {
+            if (old.dataset.loaded === "yes") {
+              resolve();
+              return;
+            }
+
+            if (old.dataset.loading === "yes") {
+              old.addEventListener("load", resolve, { once: true });
+              old.addEventListener("error", reject, { once: true });
+              return;
+            }
+
+            old.remove();
+          }
+        }
+
+        const script = document.createElement("script");
+        script.src = url;
+        script.async = false;
+        script.dataset.loading = "yes";
+
+        script.onload = function () {
+          script.dataset.loading = "no";
+          script.dataset.loaded = "yes";
+          resolve();
+        };
+
+        script.onerror = function () {
+          script.remove();
+          reject(new Error("NPC dependency failed: " + url));
+        };
+
+        document.head.appendChild(script);
+      });
+    },
+
+    loadDependencies: async function () {
+      if (!T.FBXLoader) {
+        await this.loadScript(this.dependencies[0]);
+        await this.loadScript(this.dependencies[1]);
+        await this.loadScript(this.dependencies[2]);
+        await this.loadScript(this.dependencies[3]);
+      }
+
+      if (!T.SkeletonUtils || !T.SkeletonUtils.clone) {
+        await this.loadScript(this.dependencies[4]);
+      }
+
+      if (!T.FBXLoader) {
+        throw new Error("FBXLoader unavailable");
+      }
+
+      if (!T.SkeletonUtils || !T.SkeletonUtils.clone) {
+        throw new Error("SkeletonUtils unavailable");
+      }
+
+      if (!T.GLTFLoader) {
+        throw new Error("GLTFLoader.js unavailable");
+      }
+    },
+
+    loadMale: function () {
+      const loader = new T.FBXLoader();
+
+      return new Promise(function (resolve, reject) {
+        loader.load(
+          People.maleModel,
+
+          function (model) {
+            if (!model) {
+              reject(new Error("Male FBX empty"));
+              return;
+            }
+
+            resolve({
+              root: model,
+              clips: model.animations || []
+            });
+          },
+
+          function (event) {
+            if (event.lengthComputable) {
+              People.log(
+                "Male NPC model:",
+                Math.round(event.loaded / event.total * 100) + "%"
+              );
+            }
+          },
+
+          function (error) {
+            reject(error || new Error("Male model load failed"));
+          }
+        );
+      });
+    },
+
+    loadFemale: function () {
       const loader = new T.GLTFLoader();
 
       return new Promise(function (resolve, reject) {
         loader.load(
-          url,
+          People.femaleModel,
 
           function (gltf) {
             if (!gltf || !gltf.scene) {
-              reject(new Error(label + " GLB empty"));
+              reject(new Error("Female GLB empty"));
               return;
             }
 
@@ -66,18 +173,16 @@
           },
 
           function (event) {
-            if (event && event.lengthComputable) {
+            if (event.lengthComputable) {
               People.log(
-                label + " NPC model:",
+                "Female NPC model:",
                 Math.round(event.loaded / event.total * 100) + "%"
               );
             }
           },
 
           function (error) {
-            reject(
-              error || new Error(label + " model load failed")
-            );
+            reject(error || new Error("Female model load failed"));
           }
         );
       });
@@ -96,14 +201,14 @@
         object.frustumCulled = true;
 
         if (object.material) {
-          const materials = Array.isArray(object.material)
+          const mats = Array.isArray(object.material)
             ? object.material
             : [object.material];
 
-          materials.forEach(function (material) {
-            if (!material) return;
-
-            material.side = T.DoubleSide;
+          mats.forEach(function (mat) {
+            if (!mat) return;
+            mat.side = T.DoubleSide;
+            mat.needsUpdate = true;
           });
         }
       });
@@ -125,15 +230,12 @@
         throw new Error(label + " model height invalid");
       }
 
-      // Har model ki height 1.7 meter ke qareeb.
       root.scale.multiplyScalar(1.7 / size.y);
-
       root.updateMatrixWorld(true);
 
       box = new T.Box3().setFromObject(root);
       box.getCenter(center);
 
-      // Model ko center aur ground par set karein.
       root.position.x -= center.x;
       root.position.z -= center.z;
       root.position.y -= box.min.y;
@@ -151,6 +253,29 @@
         root: root,
         clips: clips
       };
+    },
+
+    findAnimation: function (clips, pattern) {
+      if (!clips || !clips.length) return null;
+
+      return clips.find(function (clip) {
+        return pattern.test(clip.name || "");
+      }) || null;
+    },
+
+    playAnimation: function (entry, action) {
+      if (!action || entry.data.activeAction === action) return;
+
+      if (entry.data.activeAction) {
+        entry.data.activeAction.fadeOut(0.18);
+      }
+
+      action.reset();
+      action.setEffectiveWeight(1);
+      action.fadeIn(0.18);
+      action.play();
+
+      entry.data.activeAction = action;
     },
 
     createNPCs: function () {
@@ -178,54 +303,52 @@
         { x: -30, z: -51.8 }
       ];
 
-      const bothAvailable = !!(
-        this.templates.male &&
-        this.templates.female
-      );
-
-      const onlyTemplate =
-        this.templates.male ||
-        this.templates.female;
-
-      if (!onlyTemplate) {
+      if (!this.templates.male && !this.templates.female) {
         throw new Error("No NPC model could be loaded");
       }
 
       for (let i = 0; i < this.npcCount; i++) {
-        let gender;
-
-        if (bothAvailable) {
-          gender = i % 2 === 0 ? "male" : "female";
-        } else {
-          gender = this.templates.male ? "male" : "female";
-        }
+        const gender = (i % 2 === 0)
+          ? "male"
+          : "female";
 
         const template =
-          this.templates[gender] || onlyTemplate;
+          this.templates[gender] ||
+          this.templates.male ||
+          this.templates.female;
 
-        // GLB model ki separate clone.
-        const model = template.root.clone(true);
+        const clips = template.clips || [];
 
-        // Pivot group model ki original position ko preserve karta hai.
-        const character = new T.Group();
-
-        character.add(model);
-
-        const pos = positions[i];
-
-        character.position.set(
-          pos.x,
-          0,
-          pos.z
+        const walkClip = this.findAnimation(
+          clips,
+          /walk|walking|locomotion/i
         );
 
-        const scale = 0.97 + (i % 4) * 0.02;
-        character.scale.setScalar(scale);
+        const idleClip = this.findAnimation(
+          clips,
+          /idle|stand|standing/i
+        );
+
+        const waveClip = this.findAnimation(
+          clips,
+          /wave|greet|hello/i
+        );
+
+        const character = T.SkeletonUtils.clone(template.root);
+        const pos = positions[i];
+
+        character.position.set(pos.x, 0, pos.z);
+
+        character.scale.multiplyScalar(
+          0.97 + (i % 4) * 0.02
+        );
 
         character.rotation.y =
           Math.random() * Math.PI * 2;
 
         character.visible = true;
+
+        const mixer = new T.AnimationMixer(character);
 
         const data = {
           npc: true,
@@ -246,8 +369,37 @@
           stateTimer: 1 + Math.random() * 3,
           moodTimer: 12 + Math.random() * 15,
 
-          canWalk: true
+          walkAction: walkClip
+            ? mixer.clipAction(walkClip)
+            : null,
+
+          idleAction: idleClip
+            ? mixer.clipAction(idleClip)
+            : null,
+
+          waveAction: waveClip
+            ? mixer.clipAction(waveClip)
+            : null,
+
+          activeAction: null,
+          canWalk: !!walkClip
         };
+
+        if (data.walkAction) {
+          data.walkAction.setEffectiveTimeScale(
+            0.85 + Math.random() * 0.15
+          );
+
+          this.playAnimation(
+            { data: data },
+            data.walkAction
+          );
+        } else if (data.idleAction) {
+          this.playAnimation(
+            { data: data },
+            data.idleAction
+          );
+        }
 
         character.userData = data;
 
@@ -255,6 +407,7 @@
 
         this.characters.push({
           object: character,
+          mixer: mixer,
           data: data
         });
       }
@@ -278,24 +431,15 @@
           const key = name.toLowerCase();
           let value = 0;
 
-          if (
-            mood === "happy" &&
-            /smile|happy|joy/i.test(key)
-          ) {
+          if (mood === "happy" && /smile|happy|joy/i.test(key)) {
             value = 0.5;
           }
 
-          if (
-            mood === "sad" &&
-            /sad|frown/i.test(key)
-          ) {
+          if (mood === "sad" && /sad|frown/i.test(key)) {
             value = 0.4;
           }
 
-          if (
-            mood === "surprised" &&
-            /surprise|shock/i.test(key)
-          ) {
+          if (mood === "surprised" && /surprise|shock/i.test(key)) {
             value = 0.5;
           }
 
@@ -305,14 +449,12 @@
     },
 
     findNearbyNPC: function (entry) {
-      const position = entry.object.position;
+      const p = entry.object.position;
 
       for (const other of this.characters) {
         if (other === entry) continue;
 
-        const distance = position.distanceTo(
-          other.object.position
-        );
+        const distance = p.distanceTo(other.object.position);
 
         if (distance < 3.5 && distance > 1.1) {
           return other;
@@ -353,12 +495,20 @@
           data.state = "idle";
           data.stateTimer = 2 + Math.random() * 3;
 
+          if (data.idleAction) {
+            this.playAnimation(entry, data.idleAction);
+          }
+
         } else if (choice < 0.48) {
           data.state = "look";
           data.stateTimer = 1.5 + Math.random() * 2;
 
           data.direction +=
             (Math.random() - 0.5) * 1.5;
+
+          if (data.idleAction) {
+            this.playAnimation(entry, data.idleAction);
+          }
 
         } else {
           data.state = "walk";
@@ -367,6 +517,10 @@
             (Math.random() - 0.5) * 1.8;
 
           data.stateTimer = 3 + Math.random() * 5;
+
+          if (data.walkAction) {
+            this.playAnimation(entry, data.walkAction);
+          }
         }
       }
 
@@ -419,64 +573,57 @@
 
         npc.rotation.y = Math.atan2(dx, dz);
 
+        if (data.waveAction && Math.random() < 0.5) {
+          this.playAnimation(entry, data.waveAction);
+        } else if (data.idleAction) {
+          this.playAnimation(entry, data.idleAction);
+        }
+
         nearby.data.state = "idle";
         nearby.data.stateTimer = 2.5;
 
-        nearby.object.rotation.y = Math.atan2(
-          -dx,
-          -dz
-        );
+        nearby.object.rotation.y = Math.atan2(-dx, -dz);
+
+        if (nearby.data.idleAction) {
+          this.playAnimation(nearby, nearby.data.idleAction);
+        }
       }
     },
 
     load: async function () {
-      if (!T.GLTFLoader) {
-        throw new Error("GLTFLoader.js unavailable");
-      }
+      await this.loadDependencies();
 
-      // Dono naye GLB models parallel load honge.
       const results = await Promise.allSettled([
-        this.loadModel(this.maleModel, "Male"),
-        this.loadModel(this.femaleModel, "Female")
+        this.loadMale(),
+        this.loadFemale()
       ]);
 
       if (results[0].status === "fulfilled") {
-        const result = results[0].value;
+        const r = results[0].value;
 
         this.templates.male = this.prepareModel(
-          result.root,
-          result.clips,
+          r.root,
+          r.clips,
           "Male"
         );
       } else {
-        console.warn(
-          "Male NPC unavailable:",
-          results[0].reason
-        );
+        console.warn("Male NPC unavailable:", results[0].reason);
       }
 
       if (results[1].status === "fulfilled") {
-        const result = results[1].value;
+        const r = results[1].value;
 
         this.templates.female = this.prepareModel(
-          result.root,
-          result.clips,
+          r.root,
+          r.clips,
           "Female"
         );
       } else {
-        console.warn(
-          "Female NPC unavailable:",
-          results[1].reason
-        );
+        console.warn("Female NPC unavailable:", results[1].reason);
       }
 
-      if (
-        !this.templates.male &&
-        !this.templates.female
-      ) {
-        throw new Error(
-          "Male aur female dono naye GLB models load nahi huay"
-        );
+      if (!this.templates.male && !this.templates.female) {
+        throw new Error("Male aur female dono NPC models load nahi huay");
       }
 
       this.createNPCs();
@@ -485,15 +632,13 @@
       this.ready = true;
       this.failed = false;
 
-      this.log("NPC system V20 ready ❤️", {
+      this.log("NPC system ready ❤️", {
         total: this.characters.length,
-
-        male: this.characters.filter(function (entry) {
-          return entry.data.gender === "male";
+        male: this.characters.filter(function (e) {
+          return e.data.gender === "male";
         }).length,
-
-        female: this.characters.filter(function (entry) {
-          return entry.data.gender === "female";
+        female: this.characters.filter(function (e) {
+          return e.data.gender === "female";
         }).length
       });
     },
@@ -507,18 +652,13 @@
       if (this.scene === scene) return true;
 
       this.scene = scene;
-
       this.loading = true;
       this.ready = false;
       this.failed = false;
       this.error = null;
 
       this.characters = [];
-
-      this.templates = {
-        male: null,
-        female: null
-      };
+      this.templates = { male: null, female: null };
 
       this.lastTime = 0;
       this.lastAIUpdate = 0;
@@ -526,9 +666,7 @@
       this.load().catch((error) => {
         this.loading = false;
         this.failed = true;
-
-        this.error =
-          error.message || String(error);
+        this.error = error.message || String(error);
 
         console.error("NPC LOAD ERROR:", error);
       });
@@ -537,9 +675,7 @@
     },
 
     updatePeople: function (delta) {
-      if (!this.ready || !this.characters.length) {
-        return;
-      }
+      if (!this.ready || !this.characters.length) return;
 
       const dt = Math.min(
         Math.max(Number(delta) || 0, 0),
@@ -550,8 +686,7 @@
 
       this.lastAIUpdate += dt;
 
-      const updateAI =
-        this.lastAIUpdate >= this.aiInterval;
+      const updateAI = this.lastAIUpdate >= this.aiInterval;
 
       if (updateAI) {
         this.lastAIUpdate %= this.aiInterval;
@@ -560,6 +695,10 @@
       for (const entry of this.characters) {
         if (updateAI) {
           this.updateAI(entry, this.aiInterval);
+        }
+
+        if (entry.mixer) {
+          entry.mixer.update(dt);
         }
       }
     },
@@ -580,7 +719,6 @@
       );
 
       this.lastTime = now;
-
       this.updatePeople(dt);
     },
 
@@ -600,12 +738,12 @@
 
         peopleCreated: this.characters.length,
 
-        maleNPCs: this.characters.filter(function (entry) {
-          return entry.data.gender === "male";
+        maleNPCs: this.characters.filter(function (e) {
+          return e.data.gender === "male";
         }).length,
 
-        femaleNPCs: this.characters.filter(function (entry) {
-          return entry.data.gender === "female";
+        femaleNPCs: this.characters.filter(function (e) {
+          return e.data.gender === "female";
         }).length,
 
         totalNPCs: this.npcCount
@@ -628,7 +766,7 @@
   api.people = People;
   api.People = People;
 
-  console.log("Little World People V20 ready ❤️");
+  console.log("Little World People V19.1 ready ❤️");
 
 })();
-                         
+     
