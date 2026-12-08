@@ -38,7 +38,7 @@ canvas {
 #loading {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: 100000;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -97,7 +97,6 @@ canvas {
 }
 </style>
 
-<!-- THREE.JS AND GAME MODULES -->
 <script src="./three.min.js?v=128"></script>
 <script src="./GLTFLoader.js?v=1"></script>
 <script src="./Roads.js?v=6"></script>
@@ -107,12 +106,8 @@ canvas {
 <script src="./CityObjects.js?v=18"></script>
 <script src="./People.js?v=22"></script>
 
-<!-- MAIN CHARACTERS -->
 <script src="./PlayerCharacters.js?v=7"></script>
-
-<!-- GTA CAMERA CONTROLS -->
-<script src="./CameraControls.js?v=1"></script>
-
+<script src="./CameraControls.js?v=2"></script>
 <script src="./World.js?v=7"></script>
 </head>
 
@@ -145,12 +140,178 @@ canvas {
   let scene;
   let camera;
   let renderer;
-
   let worldReady = false;
   let started = false;
   let lastFrame = 0;
 
   const FPS_INTERVAL = 1000 / 30;
+
+  // GAME UI FIXES
+  function installGameplayUIFixes() {
+    const api = window.LittleWorld;
+    const P = api && api.playerCharacters;
+
+    if (!P || P.__uiFixInstalled) return;
+
+    P.__uiFixInstalled = true;
+
+    const css = document.createElement("style");
+
+    css.textContent = `
+      #loading {
+        z-index: 100000 !important;
+      }
+
+      #lwSelect {
+        z-index: 100001 !important;
+      }
+
+      #lwControls {
+        z-index: 90 !important;
+      }
+
+      body:not(.lw-game-started) #lwControls {
+        display: none !important;
+        visibility: hidden !important;
+      }
+
+      body.lw-game-started #lwControls {
+        visibility: visible !important;
+      }
+
+      #lwHint {
+        top: 12px !important;
+        left: 50% !important;
+        transform: translateX(-50%);
+        max-width: 38vw;
+        white-space: normal !important;
+        text-align: center;
+        line-height: 1.25;
+        z-index: 15 !important;
+      }
+
+      #lwMapBox,
+      #lwPlaceName {
+        z-index: 15 !important;
+      }
+
+      @media (orientation: portrait) {
+        #lwMapBox {
+          top: 8px !important;
+          left: 8px !important;
+          width: 108px !important;
+          height: 108px !important;
+        }
+
+        #lwPlaceName {
+          top: 122px !important;
+          left: 8px !important;
+          max-width: 125px !important;
+          font-size: 9px !important;
+        }
+
+        #lwHint {
+          top: 8px !important;
+          max-width: 34vw !important;
+          font-size: 9px !important;
+          padding: 6px 7px !important;
+        }
+
+        #lwSwitch {
+          top: 8px !important;
+          right: 8px !important;
+          padding: 8px 9px !important;
+          font-size: 10px !important;
+        }
+
+        #lwStick {
+          left: 12px !important;
+          bottom: 14px !important;
+          width: 96px !important;
+          height: 96px !important;
+        }
+
+        #lwKnob {
+          left: 25px !important;
+          top: 25px !important;
+          width: 42px !important;
+          height: 42px !important;
+        }
+
+        .lwAction {
+          width: 54px !important;
+          height: 54px !important;
+          font-size: 10px !important;
+        }
+
+        #lwSprint {
+          right: 74px !important;
+          bottom: 14px !important;
+        }
+
+        #lwJump {
+          right: 12px !important;
+          bottom: 78px !important;
+        }
+
+        #lwLook {
+          top: 130px !important;
+          bottom: 145px !important;
+        }
+      }
+
+      @media (orientation: landscape) and (max-height: 420px) {
+        #lwMapBox {
+          width: 112px !important;
+          height: 112px !important;
+        }
+
+        #lwPlaceName {
+          top: 132px !important;
+          max-width: 150px !important;
+        }
+
+        #lwHint {
+          top: 8px !important;
+          font-size: 10px !important;
+        }
+      }
+    `;
+
+    document.head.appendChild(css);
+
+    // Map par overlapping place names hide karein.
+    const oldUpdateMap = P.updateMap;
+
+    P.updateMap = function () {
+      const ctx = this.mapContext;
+
+      if (!ctx) {
+        return oldUpdateMap.call(this);
+      }
+
+      const oldFillText = ctx.fillText;
+
+      ctx.fillText = function (text, ...args) {
+        if (
+          typeof text === "string" &&
+          /SIYAL HOUSE|CITY HOSPITAL|FASHION HOUSE|GRAND CITY MALL|CITY SCHOOL|FUEL STATION|D\.J DRY FRUITS|CITY PHARMACY|LITTLE CAFE|TECH WORLD/i.test(text)
+        ) {
+          return;
+        }
+
+        return oldFillText.call(this, text, ...args);
+      };
+
+      try {
+        return oldUpdateMap.call(this);
+      } finally {
+        ctx.fillText = oldFillText;
+      }
+    };
+  }
+
+  installGameplayUIFixes();
 
   function showError(message) {
     errorBox.style.display = "block";
@@ -232,10 +393,67 @@ canvas {
 
   function worldLoaded() {
     worldReady = true;
+    checkAllReady();
+  }
 
-    loadingText.textContent = "City ready!";
-    startButton.style.display = "block";
-    loaderElement.style.display = "none";
+  let readyCheckStarted = false;
+
+  function checkAllReady() {
+    if (readyCheckStarted) return;
+
+    readyCheckStarted = true;
+
+    const check = setInterval(function () {
+      const api = window.LittleWorld;
+      const players = api && api.playerCharacters;
+
+      if (players && players.error) {
+        clearInterval(check);
+
+        showError(
+          "Main character load error: " + players.error
+        );
+
+        return;
+      }
+
+      if (
+        worldReady &&
+        players &&
+        players.ready &&
+        players.characters.length >= 2
+      ) {
+        clearInterval(check);
+
+        loadingText.textContent =
+          "City aur characters ready hain!";
+
+        startButton.style.display = "block";
+        loaderElement.style.display = "none";
+
+      } else if (worldReady) {
+        loadingText.textContent =
+          "Main characters load ho rahe hain...";
+
+        startButton.style.display = "none";
+        loaderElement.style.display = "block";
+      }
+
+    }, 300);
+
+    // Loading timeout: endless spinner ke bajaye error show hoga.
+    setTimeout(function () {
+      const api = window.LittleWorld;
+      const players = api && api.playerCharacters;
+
+      if (!started && worldReady && (!players || !players.ready)) {
+        clearInterval(check);
+
+        showError(
+          "Main characters 35 seconds mein load nahi huay. Model files aur internet connection check karein."
+        );
+      }
+    }, 35000);
   }
 
   function initializeWorld() {
@@ -247,14 +465,17 @@ canvas {
         !api.World ||
         typeof api.World.initialize !== "function"
       ) {
-        throw new Error("World.js initialize function nahi mili.");
+        throw new Error(
+          "World.js initialize function nahi mili."
+        );
       }
 
       const result = api.World.initialize(scene);
 
       if (result === false) {
         throw new Error(
-          api.World.lastError || "World initialization fail ho gayi."
+          api.World.lastError ||
+          "World initialization fail ho gayi."
         );
       }
 
@@ -288,17 +509,22 @@ canvas {
 
   initializeWorld();
 
-  /* START GAME */
-
+  // START GAME
   async function startGame() {
     if (!worldReady || started) return;
 
     const api = window.LittleWorld;
     const players = api && api.playerCharacters;
 
-    if (!players || !players.ready || !players.characters.length) {
+    if (
+      !players ||
+      !players.ready ||
+      !players.characters.length
+    ) {
       if (players && players.error) {
-        showError("Main character error: " + players.error);
+        showError(
+          "Main character error: " + players.error
+        );
         return;
       }
 
@@ -331,7 +557,9 @@ canvas {
     }
 
     started = true;
+
     window.LittleWorldGameStarted = true;
+    document.body.classList.add("lw-game-started");
 
     loading.style.display = "none";
 
@@ -344,8 +572,7 @@ canvas {
 
   startButton.addEventListener("click", startGame);
 
-  /* MAIN GAME LOOP */
-
+  // MAIN GAME LOOP
   function animate(time) {
     requestAnimationFrame(animate);
 
@@ -387,4 +614,5 @@ canvas {
 </script>
 
 </body>
-</html>
+  </html>
+  
