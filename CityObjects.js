@@ -1,6 +1,6 @@
 
 /* LITTLE WORLD ❤️
-   CITY OBJECTS V17 — EXPANDED CITY
+   CITY OBJECTS V18 — MOBILE DRAW-CALL OPTIMIZATION
    100 building locations | Existing tree design preserved
    Three.js r128 compatible
 */
@@ -174,9 +174,7 @@ function addBox(parent, w, h, d, mat, x, y, z) {
   return mesh;
 }
 
-/* EXPANDED CITY GRID
-   Buildings.js V13: 10 x 10 locations
-*/
+/* EXPANDED CITY GRID */
 
 const cityCenters = [
   -270, -210, -150, -90, -30,
@@ -627,7 +625,6 @@ function addLightPosition(x,z,rotation) {
   lightPositions.push({x,z,rotation});
 }
 
-// Lights beside horizontal roads.
 for (let z = -240; z <= 240; z += 60) {
   for (let x = -210; x <= 210; x += 60) {
     addLightPosition(x,z-10,0);
@@ -635,7 +632,6 @@ for (let z = -240; z <= 240; z += 60) {
   }
 }
 
-// Lights beside vertical roads.
 for (let x = -240; x <= 240; x += 60) {
   for (let z = -210; z <= 210; z += 60) {
     addLightPosition(x-10,z,Math.PI/2);
@@ -698,7 +694,6 @@ let carNumber = 0;
 
 for (let z = -210; z <= 210; z += 60) {
   for (let x = -210; x <= 210; x += 60) {
-    // Keep cars beside the roads, not on the road.
     if ((x+z)%120===0) {
       createCar(
         x+19,
@@ -756,9 +751,7 @@ function createTrafficLight(x,z,rotation,activeColor) {
   return signal;
 }
 
-/* MAJOR INTERSECTIONS
-   Five-by-five major junctions across the expanded city.
-*/
+/* MAJOR INTERSECTIONS */
 
 const majorIntersections = [
   -240,-120,0,120,240
@@ -777,28 +770,116 @@ majorIntersections.forEach(function (x) {
 
 placeTreesAroundBuildings();
 
-/* EXPORT */
+/* MOBILE STATIC-MESH BATCHING */
 
-window.LittleWorld.cityObjects = cityObjects;
+function geometryBatchKey(geometry) {
+  if (geometry.parameters) {
+    try {
+      return geometry.type + ":" + JSON.stringify(geometry.parameters);
+    } catch (error) {
+      // Use the attribute fingerprint below.
+    }
+  }
 
-window.LittleWorld.addCityObjects = function (scene) {
-  if (!scene || !scene.isScene) {
-    console.error(
-      "CityObjects.js: Valid Three.js scene required"
+  const parts = [geometry.type || "BufferGeometry"];
+  const names = Object.keys(geometry.attributes || {}).sort();
+
+  function hashArray(array, seed) {
+    let hash = seed >>> 0;
+    for (let i = 0; i < array.length; i++) {
+      const value = Number(array[i]);
+      const quantized = Number.isFinite(value)
+        ? Math.round(value * 10000)
+        : 0;
+      hash ^= quantized;
+      hash = Math.imul(hash, 16777619) >>> 0;
+    }
+    return hash.toString(16);
+  }
+
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i];
+    const attribute = geometry.attributes[name];
+    parts.push(
+      name + ":" + attribute.array.length + ":" +
+      hashArray(attribute.array, 2166136261 + i)
     );
-    return false;
   }
 
-  if (cityObjects.parent !== scene) {
-    scene.add(cityObjects);
+  if (geometry.index && geometry.index.array) {
+    parts.push(
+      "index:" + geometry.index.array.length + ":" +
+      hashArray(geometry.index.array, 2246822519)
+    );
   }
 
-  return true;
-};
+  return parts.join("|");
+}
 
-console.log(
-  "Little World CityObjects V17 loaded ❤️"
-);
+function materialBatchKey(mat) {
+  const color = mat.color && mat.color.getHex
+    ? mat.color.getHex()
+    : 0;
 
-})();
-   
+  const emissive = mat.emissive && mat.emissive.getHex
+    ? mat.emissive.getHex()
+    : 0;
+
+  function textureId(texture) {
+    return texture && texture.uuid ? texture.uuid : "";
+  }
+
+  return [
+    mat.type,
+    color,
+    emissive,
+    mat.roughness,
+    mat.metalness,
+    mat.emissiveIntensity,
+    mat.bumpScale,
+    mat.aoMapIntensity,
+    mat.envMapIntensity,
+    mat.opacity,
+    mat.alphaTest,
+    mat.transparent,
+    mat.side,
+    mat.depthWrite,
+    mat.depthTest,
+    mat.flatShading,
+    mat.vertexColors,
+    mat.wireframe,
+    mat.toneMapped,
+    textureId(mat.map),
+    textureId(mat.bumpMap),
+    textureId(mat.normalMap),
+    textureId(mat.alphaMap),
+    textureId(mat.emissiveMap),
+    textureId(mat.aoMap),
+    textureId(mat.roughnessMap),
+    textureId(mat.metalnessMap)
+  ].join(":");
+}
+
+function batchStaticCityMeshes(root) {
+  root.updateMatrixWorld(true);
+
+  const groups = new Map();
+  const originals = [];
+  const inverseRoot = new T.Matrix4()
+    .copy(root.matrixWorld)
+    .invert();
+
+  root.traverse(function (object) {
+    if (
+      !object.isMesh ||
+      object.isInstancedMesh ||
+      object.isSkinnedMesh ||
+      object.morphTargetInfluences ||
+      !object.geometry ||
+      !object.material ||
+      Array.isArray(object.material)
+    ) {
+      return;
+    }
+
+    
