@@ -106,6 +106,10 @@ canvas {
 <script src="./Ground.js?v=11"></script>
 <script src="./CityObjects.js?v=18"></script>
 <script src="./People.js?v=21"></script>
+
+<!-- TWO SEPARATE MAIN CHARACTERS -->
+<script src="./PlayerCharacters.js?v=1"></script>
+
 <script src="./World.js?v=7"></script>
 </head>
 
@@ -177,8 +181,8 @@ canvas {
       1200
     );
 
-    camera.position.set(40, 35, 40);
-    camera.lookAt(0, 3, 0);
+    camera.position.set(18, 13, 18);
+    camera.lookAt(0, 1, 0);
 
     renderer = new T.WebGLRenderer({
       antialias: false,
@@ -215,19 +219,19 @@ canvas {
   function resizeGame() {
     if (!camera || !renderer) return;
 
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-
-    camera.aspect = width / height;
+    camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
 
-    renderer.setSize(width, height);
+    renderer.setSize(
+      window.innerWidth,
+      window.innerHeight
+    );
   }
 
   window.addEventListener("resize", resizeGame);
   window.addEventListener("orientationchange", resizeGame);
 
-  /* LOAD WORLD */
+  /* LOAD WORLD AND MAIN CHARACTERS */
 
   function worldLoaded() {
     worldReady = true;
@@ -257,6 +261,12 @@ canvas {
         );
       }
 
+      if (typeof api.addPlayerCharacters === "function") {
+        api.addPlayerCharacters(scene);
+      } else {
+        console.error("PlayerCharacters.js load nahi hui.");
+      }
+
       if (result && typeof result.then === "function") {
         result.then(function (value) {
           if (value === false) {
@@ -281,7 +291,7 @@ canvas {
 
   initializeWorld();
 
-  /* THIRD-PERSON CAMERA */
+  /* CAMERA */
 
   let dragging = false;
   let lastX = 0;
@@ -289,13 +299,13 @@ canvas {
 
   let theta = 0;
   let phi = 1.17;
-  let radius = 40;
+  let radius = 18;
 
-  const target = new T.Vector3(0, 3, 0);
+  const target = new T.Vector3(0, 1, 0);
 
   function updateCamera() {
     phi = Math.max(0.35, Math.min(1.48, phi));
-    radius = Math.max(12, Math.min(150, radius));
+    radius = Math.max(8, Math.min(150, radius));
 
     camera.position.x =
       target.x + radius * Math.sin(phi) * Math.sin(theta);
@@ -317,7 +327,6 @@ canvas {
     if (!started) return;
 
     dragging = true;
-
     lastX = event.clientX;
     lastY = event.clientY;
 
@@ -356,7 +365,7 @@ canvas {
     updateCamera();
   }, { passive: true });
 
-  /* START GAME AND LANDSCAPE LOCK */
+  /* START GAME */
 
   async function startGame() {
     if (!worldReady || started) return;
@@ -381,7 +390,6 @@ canvas {
     }
 
     started = true;
-
     loading.style.display = "none";
 
     resizeGame();
@@ -396,7 +404,6 @@ canvas {
     requestAnimationFrame(animate);
 
     if (!started || !worldReady) return;
-
     if (time - lastFrame < FPS_INTERVAL) return;
 
     const delta = lastFrame
@@ -415,6 +422,12 @@ canvas {
         api.World.update(delta);
       }
 
+      if (
+        typeof api.updatePlayerCharacters === "function"
+      ) {
+        api.updatePlayerCharacters(delta);
+      }
+
       renderer.render(scene, camera);
 
     } catch (error) {
@@ -428,4 +441,5 @@ canvas {
 </script>
 
 </body>
-</html>
+  </html>
+  
