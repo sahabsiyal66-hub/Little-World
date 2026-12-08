@@ -1,11 +1,12 @@
 
 /* ==========================================
    LITTLE WORLD ❤️
-   PEOPLE SYSTEM V19.1
+   PEOPLE SYSTEM V19.2
    16 NPCs: 8 Male + 8 Female
    Original FBX + GLB models
    Walking animation + lightweight AI
    Three.js r128 / Android friendly
+   Female height adjusted
    ========================================== */
 
 (function () {
@@ -14,7 +15,7 @@
   const T = window.THREE;
 
   if (!T) {
-    console.error("People V19.1: THREE.js missing");
+    console.error("People V19.2: THREE.js missing");
     return;
   }
 
@@ -230,7 +231,10 @@
         throw new Error(label + " model height invalid");
       }
 
-      root.scale.multiplyScalar(1.7 / size.y);
+      // Male 1.70m, Female 1.56m.
+      const targetHeight = label === "Female" ? 1.56 : 1.70;
+      root.scale.multiplyScalar(targetHeight / size.y);
+
       root.updateMatrixWorld(true);
 
       box = new T.Box3().setFromObject(root);
@@ -244,6 +248,7 @@
 
       this.log(label + " NPC prepared:", {
         meshes: meshCount,
+        targetHeight: targetHeight,
         animations: clips.map(function (clip) {
           return clip.name;
         })
@@ -766,7 +771,7 @@
   api.people = People;
   api.People = People;
 
-  console.log("Little World People V19.1 ready ❤️");
+  console.log("Little World People V19.2 ready ❤️");
 
 })();
      
