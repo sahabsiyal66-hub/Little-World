@@ -1,6 +1,6 @@
 
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V6
-   Main characters only.
+/* LITTLE WORLD ❤️ PLAYER CHARACTERS V7
+   Main characters, camera follow and minimap.
    Existing People.js / NPC system untouched.
 */
 (function () {
@@ -27,6 +27,22 @@
     uiBuilt: false,
     walkTime: 0,
     lastCameraPosition: null,
+    mapCanvas: null,
+    mapContext: null,
+    locationLabel: null,
+
+    places: [
+      { name: "SIYAL HOUSE", x: 30, z: 30 },
+      { name: "GRAND CITY MALL", x: -90, z: 30 },
+      { name: "CITY HOSPITAL", x: 90, z: -90 },
+      { name: "CITY SCHOOL", x: -150, z: -90 },
+      { name: "FUEL STATION", x: 150, z: 90 },
+      { name: "D.J DRY FRUITS & NIMKO", x: -30, z: 90 },
+      { name: "CITY PHARMACY", x: 90, z: 30 },
+      { name: "LITTLE CAFE", x: -30, z: -30 },
+      { name: "FASHION HOUSE", x: 150, z: -30 },
+      { name: "TECH WORLD", x: -150, z: 30 }
+    ],
 
     models: [
       {
@@ -41,7 +57,7 @@
         url: "./casual-woman.glb",
         type: "gltf",
         x: 1.15,
-        height: 1.56
+        height: 1.42
       }
     ],
 
@@ -91,7 +107,7 @@
             });
           },
           undefined,
-          error => reject(
+          () => reject(
             new Error(model.name + " model load nahi hua.")
           )
         );
@@ -208,6 +224,7 @@
 
       if (walk) rig.actions.walk = rig.mixer.clipAction(walk);
       if (run) rig.actions.run = rig.mixer.clipAction(run);
+
       if (idle) {
         rig.actions.idle = rig.mixer.clipAction(idle);
         rig.actions.idle.play();
@@ -295,10 +312,7 @@
       root.position.set(model.x, 0, 0);
       root.rotation.y = 0;
 
-      const rig = this.setupAnimations(
-        root,
-        loaded.animations
-      );
+      const rig = this.setupAnimations(root, loaded.animations);
 
       this.scene.add(root);
 
@@ -405,9 +419,34 @@
         #lwHint {
           position:absolute; top:20px; left:50%;
           transform:translateX(-50%);
-          color:white; background:rgba(0,0,0,.5);
+          color:white; background:rgba(0,0,0,.6);
           padding:8px 12px; border-radius:9px;
           font-size:12px; white-space:nowrap;
+        }
+        #lwMapBox {
+          position:absolute; top:15px; left:15px;
+          width:150px; height:150px;
+          border:2px solid #e6bd65; border-radius:12px;
+          overflow:hidden; background:rgba(5,15,20,.85);
+          pointer-events:none;
+        }
+        #lwMapTitle {
+          position:absolute; top:3px; left:0; right:0;
+          color:white; font:bold 10px Arial;
+          text-align:center; text-shadow:1px 1px 2px black;
+          z-index:2;
+        }
+        #lwMap {
+          width:100%; height:100%;
+          display:block;
+        }
+        #lwPlaceName {
+          position:absolute; top:175px; left:15px;
+          max-width:190px; padding:7px 9px;
+          border-radius:7px; color:white;
+          background:rgba(0,0,0,.7);
+          font:bold 11px Arial;
+          pointer-events:none;
         }
       `;
       document.head.appendChild(style);
@@ -426,6 +465,11 @@
       const controls = document.createElement("div");
       controls.id = "lwControls";
       controls.innerHTML = `
+        <div id="lwMapBox">
+          <div id="lwMapTitle">LITTLE WORLD MAP</div>
+          <canvas id="lwMap" width="300" height="300"></canvas>
+        </div>
+        <div id="lwPlaceName">Aap apni location par hain</div>
         <div id="lwHint">Joystick se character chalayen</div>
         <div id="lwStick"><div id="lwKnob"></div></div>
         <button class="lwAction" id="lwSprint">RUN</button>
@@ -433,6 +477,10 @@
         <button class="lwAction" id="lwSwitch">CHANGE</button>
       `;
       document.body.appendChild(controls);
+
+      this.mapCanvas = document.getElementById("lwMap");
+      this.mapContext = this.mapCanvas.getContext("2d");
+      this.locationLabel = document.getElementById("lwPlaceName");
 
       document.getElementById("lwMale").onclick =
         () => this.select("male");
@@ -479,7 +527,6 @@
       if (!found) return;
 
       this.selected = found;
-      this.cameraYaw = 0;
       this.moveX = 0;
       this.moveZ = 0;
       this.jumpVelocity = 0;
@@ -492,6 +539,7 @@
 
       this.changeAnimation(found, "idle");
       this.updateCamera(1);
+      this.updateMap();
     },
 
     bindHoldButton(id, callback) {
@@ -567,13 +615,18 @@
     updateCamera(dt) {
       if (!this.selected || !this.camera) return;
 
-      const p = this.selected.object.position;
+      const obj = this.selected.object;
+      const p = obj.position;
       const distance = 6.2;
 
+      // Camera character ke face ke opposite side par rahega.
+      const behindX = -Math.sin(obj.rotation.y);
+      const behindZ = -Math.cos(obj.rotation.y);
+
       const desired = new T.Vector3(
-        p.x + Math.sin(this.cameraYaw) * distance,
+        p.x + behindX * distance,
         p.y + 2.8,
-        p.z + Math.cos(this.cameraYaw) * distance
+        p.z + behindZ * distance
       );
 
       if (dt >= 1 || !this.lastCameraPosition) {
@@ -589,6 +642,92 @@
       this.camera.lookAt(p.x, p.y + 1, p.z);
     },
 
+    updateMap() {
+      if (!this.mapContext || !this.selected) return;
+
+      const ctx = this.mapContext;
+      const size = 300;
+      const p = this.selected.object.position;
+      const range = 300;
+
+      ctx.clearRect(0, 0, size, size);
+      ctx.fillStyle = "#263b35";
+      ctx.fillRect(0, 0, size, size);
+
+      // Map par simple road grid.
+      ctx.strokeStyle = "rgba(220,220,220,.35)";
+      ctx.lineWidth = 5;
+
+      [-240, -180, -120, -60, 0, 60, 120, 180, 240].forEach(v => {
+        const x = (v + range) / (range * 2) * size;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, size);
+        ctx.stroke();
+
+        const y = (v + range) / (range * 2) * size;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(size, y);
+        ctx.stroke();
+      });
+
+      const toMap = (x, z) => ({
+        x: (x + range) / (range * 2) * size,
+        y: (z + range) / (range * 2) * size
+      });
+
+      // Named places.
+      this.places.forEach(place => {
+        const m = toMap(place.x, place.z);
+
+        ctx.fillStyle = "#f1c86b";
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "white";
+        ctx.font = "9px Arial";
+        ctx.fillText(place.name, m.x + 7, m.y - 5);
+      });
+
+      // Player marker.
+      const player = toMap(p.x, p.z);
+
+      ctx.fillStyle = "#31d7ff";
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "white";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Nearest named location.
+      let nearest = null;
+      let nearestDistance = Infinity;
+
+      this.places.forEach(place => {
+        const dx = p.x - place.x;
+        const dz = p.z - place.z;
+        const distance = Math.sqrt(dx * dx + dz * dz);
+
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearest = place;
+        }
+      });
+
+      if (nearest && this.locationLabel) {
+        if (nearestDistance < 32) {
+          this.locationLabel.textContent =
+            "Aap " + nearest.name + " ke qareeb hain";
+        } else {
+          this.locationLabel.textContent =
+            "Qareebi jagah: " + nearest.name        }
+      }
+    },
+
     updatePlayerCharacters(delta, camera) {
       const dt = Math.min(
         Math.max(Number(delta) || 0, 0),
@@ -596,7 +735,6 @@
       );
 
       if (camera) this.camera = camera;
-
       this.mixers.forEach(mixer => mixer.update(dt));
 
       if (!this.selected) return;
@@ -606,7 +744,6 @@
 
       const forward = -this.moveZ;
       const right = this.moveX;
-
       const sin = Math.sin(this.cameraYaw);
       const cos = Math.cos(this.cameraYaw);
 
@@ -622,7 +759,6 @@
 
         obj.position.x += (dx / length) * speed * dt;
         obj.position.z += (dz / length) * speed * dt;
-
         obj.rotation.y = Math.atan2(dx, dz);
       }
 
@@ -638,12 +774,14 @@
       }
 
       this.proceduralWalk(character, dt, moving, running);
+
       this.changeAnimation(
         character,
         running ? "run" : moving ? "walk" : "idle"
       );
 
       this.updateCamera(dt);
+      this.updateMap();
     }
   };
 
@@ -662,4 +800,3 @@
   };
 
 })();
-     
