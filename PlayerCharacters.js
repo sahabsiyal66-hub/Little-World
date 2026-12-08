@@ -1,8 +1,7 @@
 
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V4
-   Male: Athletic_man.fbx
-   Female: casual-woman.glb
-   Existing NPC / People system ko change nahi karta.
+/* LITTLE WORLD ❤️ PLAYER CHARACTERS V5
+   Main characters only.
+   NPC / People system untouched.
 */
 (function () {
   "use strict";
@@ -24,6 +23,7 @@
     loading: false,
     ready: false,
     error: null,
+
     moveX: 0,
     moveZ: 0,
     sprint: false,
@@ -31,25 +31,32 @@
     onGround: true,
     cameraYaw: 0,
     uiBuilt: false,
+    walkTime: 0,
+    lastCameraPosition: null,
 
     models: [
       {
         name: "male",
         url: "./Athletic_man.fbx",
         type: "fbx",
-        x: -1.15
+        x: -1.15,
+        height: 1.70,
+        clothingColor: 0x233d59
       },
       {
         name: "female",
         url: "./casual-woman.glb",
         type: "gltf",
-        x: 1.15
+        x: 1.15,
+        height: 1.56,
+        clothingColor: 0x713d59
       }
     ],
 
     loadScript(url) {
       return new Promise((resolve, reject) => {
-        const old = Array.from(document.scripts).find(s => s.src === url);
+        const old = Array.from(document.scripts)
+          .find(s => s.src === url);
 
         if (old && old.dataset.loaded === "yes") {
           resolve();
@@ -85,7 +92,8 @@
     async ensureFBX() {
       if (T.FBXLoader) return;
 
-      const base = "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/";
+      const base =
+        "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/";
 
       await this.loadScript(base + "libs/fflate.min.js");
       await this.loadScript(base + "curves/NURBSUtils.js");
@@ -121,7 +129,41 @@
       });
     },
 
-    prepare(root, name) {
+    styleNamedClothing(root, color) {
+      const clothingWords =
+        /(shirt|jacket|coat|hoodie|dress|trouser|pants|jeans|skirt|cloth|outfit|suit|top)/i;
+
+      root.traverse(obj => {
+        if (!obj.isMesh || !obj.material) return;
+
+        const mats = Array.isArray(obj.material)
+          ? obj.material
+          : [obj.material];
+
+        const updated = mats.map(mat => {
+          if (!mat) return mat;
+
+          const label =
+            (obj.name || "") + " " + (mat.name || "");
+
+          if (!clothingWords.test(label)) return mat;
+
+          const copy = mat.clone();
+
+          if (copy.color && !copy.map) {
+            copy.color.lerp(new T.Color(color), 0.22);
+          }
+
+          return copy;
+        });
+
+        obj.material = Array.isArray(obj.material)
+          ? updated
+          : updated[0];
+      });
+    },
+
+    prepare(root, model) {
       let meshCount = 0;
 
       root.traverse(obj => {
@@ -133,19 +175,22 @@
         obj.frustumCulled = true;
 
         if (obj.material) {
-          const materials = Array.isArray(obj.material)
+          const mats = Array.isArray(obj.material)
             ? obj.material
             : [obj.material];
 
-          materials.forEach(mat => {
+          mats.forEach(mat => {
             if (mat) mat.side = T.DoubleSide;
           });
         }
       });
 
       if (!meshCount) {
-        throw new Error(name + " model mein mesh nahi mila.");
+        throw new Error(model.name + " model mein mesh nahi mila.");
       }
+
+      // Named clothing materials ko halka distinct color.
+      this.styleNamedClothing(root, model.clothingColor);
 
       root.updateMatrixWorld(true);
 
@@ -156,10 +201,10 @@
       bounds.getSize(size);
 
       if (!isFinite(size.y) || size.y < 0.05) {
-        throw new Error(name + " model ki height invalid hai.");
+        throw new Error(model.name + " model ki height invalid hai.");
       }
 
-      root.scale.multiplyScalar(1.7 / size.y);
+      root.scale.multiplyScalar(model.height / size.y);
       root.updateMatrixWorld(true);
 
       bounds = new T.Box3().setFromObject(root);
@@ -174,32 +219,241 @@
       return root;
     },
 
+    makeRig(root) {
+      const rig = {
+        bones: [],
+        actions: {},
+        activeAction: null,
+        mixer: null,
+        procedural: true
+      };
+
+      const patterns = [
+        {
+          type: "leftLeg",
+          re: /(leftupleg|left.*thigh|left.*upperleg)/i
+        },
+        {
+          type: "rightLeg",
+          re: /(rightupleg|right.*thigh|right.*upperleg)/i
+        },
+        {
+          type: "leftKnee",
+          re: /(leftleg|left.*calf|left.*lowerleg)/i
+        },
+        {
+          type: "rightKnee",
+          re: /(rightleg|right.*calf|right.*lowerleg)/i
+        },
+        {
+          type: "leftArm",
+          re: /(leftarm|left.*upperarm)/i
+        },
+        {
+          type: "rightArm",
+          re: /(rightarm|right.*upperarm)/i
+        },
+        {
+          type: "leftForearm",
+          re: /(leftforearm|left.*lowerarm)/i
+        },
+        {
+          type: "rightForearm",
+          re: /(rightforearm|right.*lowerarm)/i
+        },
+        {
+          type: "leftHand",
+          re: /(lefthand|left.*hand)/i
+        },
+        {
+          type: "rightHand",
+          re: /(righthand|right.*hand)/i
+        }
+      ];
+
+      root.traverse(obj => {
+        if (!obj.isBone) return;
+
+        const name = obj.name || "";
+
+        for (const pattern of patterns) {
+          if (pattern.re.test(name)) {
+            rig.bones.push({
+              type: pattern.type,
+              bone: obj,
+              base: obj.rotation.clone()
+            });
+            break;
+          }
+        }
+      });
+
+      return rig;
+    },
+
+    setupAnimations(root, clips) {
+      const rig = this.makeRig(root);
+
+      if (!clips || !clips.length) return rig;
+
+      const walkClip = clips.find(clip =>
+        /(walk|walking|locomotion)/i.test(clip.name || "")
+      );
+
+      const runClip = clips.find(clip =>
+        /(run|running|sprint)/i.test(clip.name || "")
+      );
+
+      const idleClip = clips.find(clip =>
+        /(idle|stand|standing|breath)/i.test(clip.name || "")
+      );
+
+      if (!walkClip && !runClip) return rig;
+
+      rig.mixer = new T.AnimationMixer(root);
+      rig.procedural = false;
+
+      if (walkClip) {
+        rig.actions.walk = rig.mixer.clipAction(walkClip);
+      }
+
+      if (runClip) {
+        rig.actions.run = rig.mixer.clipAction(runClip);
+      }
+
+      if (idleClip) {
+        rig.actions.idle = rig.mixer.clipAction(idleClip);
+        rig.activeAction = rig.actions.idle;
+        rig.activeAction.play();
+      }
+
+      return rig;
+    },
+
+    changeAnimation(character, type) {
+      const rig = character.rig;
+
+      if (!rig || rig.procedural || !rig.mixer) return;
+
+      let next = rig.actions[type];
+
+      if (!next && type === "run") {
+        next = rig.actions.walk;
+      }
+
+      if (!next && type === "idle") {
+        next = rig.actions.idle;
+      }
+
+      if (!next || next === rig.activeAction) return;
+
+      next.reset();
+      next.fadeIn(0.18);
+      next.play();
+
+      if (rig.activeAction) {
+        rig.activeAction.fadeOut(0.18);
+      }
+
+      rig.activeAction = next;
+    },
+
+    proceduralWalk(character, dt, moving, running) {
+      const rig = character.rig;
+      if (!rig || !rig.procedural) return;
+
+      if (moving) {
+        this.walkTime += dt * (running ? 10.5 : 7.2);
+      }
+
+      const swing = moving
+        ? Math.sin(this.walkTime) * (running ? 0.68 : 0.46)
+        : 0;
+
+      const armSwing = moving
+        ? Math.sin(this.walkTime) * (running ? 0.52 : 0.34)
+        : 0;
+
+      rig.bones.forEach(item => {
+        const b = item.bone;
+        const base = item.base;
+
+        b.rotation.x = base.x;
+        b.rotation.y = base.y;
+        b.rotation.z = base.z;
+
+        switch (item.type) {
+          case "leftLeg":
+            b.rotation.x = base.x + swing;
+            break;
+
+          case "rightLeg":
+            b.rotation.x = base.x - swing;
+            break;
+
+          case "leftKnee":
+            b.rotation.x =
+              base.x + Math.max(0, -swing) * 0.65;
+            break;
+
+          case "rightKnee":
+            b.rotation.x =
+              base.x + Math.max(0, swing) * 0.65;
+            break;
+
+          case "leftArm":
+            b.rotation.x = base.x - armSwing;
+            break;
+
+          case "rightArm":
+            b.rotation.x = base.x + armSwing;
+            break;
+
+          case "leftForearm":
+            b.rotation.x =
+              base.x - Math.max(0, armSwing) * 0.18;
+            break;
+
+          case "rightForearm":
+            b.rotation.x =
+              base.x + Math.max(0, -armSwing) * 0.18;
+            break;
+
+          case "leftHand":
+            b.rotation.x =
+              base.x - armSwing * 0.12;
+            break;
+
+          case "rightHand":
+            b.rotation.x =
+              base.x + armSwing * 0.12;
+            break;
+        }
+      });
+    },
+
     async loadOne(model) {
       const loaded = await this.loadModel(model);
-      const root = this.prepare(loaded.root, model.name);
+      const root = this.prepare(loaded.root, model);
 
       root.position.set(model.x, 0, 0);
       root.rotation.y = 0;
 
+      const rig = this.setupAnimations(
+        root,
+        loaded.animations
+      );
+
       this.scene.add(root);
 
-      let mixer = null;
-
-      if (loaded.animations.length) {
-        mixer = new T.AnimationMixer(root);
-
-        const clip = loaded.animations.find(a =>
-          /idle|stand|walk|run/i.test(a.name || "")
-        ) || loaded.animations[0];
-
-        mixer.clipAction(clip).play();
-        this.mixers.push(mixer);
+      if (rig.mixer) {
+        this.mixers.push(rig.mixer);
       }
 
       this.characters.push({
         name: model.name,
         object: root,
-        mixer
+        rig
       });
     },
 
@@ -226,8 +480,10 @@
               await this.loadOne(model);
             } catch (error) {
               console.error(model.name + " load error:", error);
+
               this.error = (this.error || "") +
-                model.name + ": " + (error.message || String(error)) + " ";
+                model.name + ": " +
+                (error.message || String(error)) + " ";
             }
           }
 
@@ -238,7 +494,10 @@
           this.ready = true;
           this.buildUI();
 
-          console.log("Main characters ready:", this.characters);
+          console.log(
+            "Little World main characters ready ❤️",
+            this.characters
+          );
         } catch (error) {
           this.error = error.message || String(error);
           console.error("Player loading error:", error);
@@ -344,6 +603,7 @@
         .addEventListener("click", () => this.showSelection());
 
       this.bindJoystick();
+
       this.bindHoldButton("lwSprint", value => {
         this.sprint = value;
       });
@@ -357,6 +617,8 @@
             this.onGround = false;
           }
         });
+
+      this.showSelection();
     },
 
     showSelection() {
@@ -384,10 +646,13 @@
       this.moveZ = 0;
       this.jumpVelocity = 0;
       this.onGround = true;
+      this.walkTime = 0;
+      this.lastCameraPosition = null;
 
       document.getElementById("lwSelect").style.display = "none";
       document.getElementById("lwControls").style.display = "block";
 
+      this.changeAnimation(found, "idle");
       this.updateCamera(1);
     },
 
@@ -430,7 +695,8 @@
           dy = dy / length * max;
         }
 
-        knob.style.transform = "translate(" + dx + "px," + dy + "px)";
+        knob.style.transform =
+          "translate(" + dx + "px," + dy + "px)";
 
         P.moveX = dx / max;
         P.moveZ = dy / max;
@@ -489,7 +755,10 @@
     },
 
     updatePlayerCharacters(delta, camera) {
-      const dt = Math.min(Math.max(Number(delta) || 0, 0), 0.1);
+      const dt = Math.min(
+        Math.max(Number(delta) || 0, 0),
+        0.1
+      );
 
       if (camera) this.camera = camera;
 
@@ -497,7 +766,8 @@
 
       if (!this.selected) return;
 
-      const obj = this.selected.object;
+      const character = this.selected;
+      const obj = character.object;
 
       const forward = -this.moveZ;
       const right = this.moveX;
@@ -505,14 +775,15 @@
       const sin = Math.sin(this.cameraYaw);
       const cos = Math.cos(this.cameraYaw);
 
-      // Joystick UP = camera ki taraf nahi, camera se aage.
       const dx = right * cos - forward * sin;
       const dz = right * sin - forward * cos;
 
       const length = Math.sqrt(dx * dx + dz * dz);
+      const moving = length > 0.12;
+      const running = this.sprint && moving;
 
-      if (length > 0.08) {
-        const speed = this.sprint ? 6 : 3.2;
+      if (moving) {
+        const speed = running ? 6 : 3.2;
 
         obj.position.x += (dx / length) * speed * dt;
         obj.position.z += (dz / length) * speed * dt;
@@ -520,36 +791,4 @@
         obj.rotation.y = Math.atan2(dx, dz);
       }
 
-      if (!this.onGround || this.jumpVelocity > 0) {
-        obj.position.y += this.jumpVelocity * dt;
-        this.jumpVelocity -= 12 * dt;
-
-        if (obj.position.y <= 0) {
-          obj.position.y = 0;
-          this.jumpVelocity = 0;
-          this.onGround = true;
-        }
-      }
-
-      this.updateCamera(dt);
-    },
-
-    getStatus() {
-      return {
-        loading: this.loading,
-        ready: this.ready,
-        count: this.characters.length,
-        selected: this.selected ? this.selected.name : null,
-        error: this.error
-      };
-    }
-  };
-
-  api.playerCharacters = P;
-  api.addPlayerCharacters = P.addPlayerCharacters.bind(P);
-  api.updatePlayerCharacters = P.updatePlayerCharacters.bind(P);
-  api.showPlayerSelection = P.showSelection.bind(P);
-
-  console.log("Little World PlayerCharacters V4 ready ❤️");
-})();
-     
+      if (!this.onGround || th
