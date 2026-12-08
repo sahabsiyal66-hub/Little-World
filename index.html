@@ -107,8 +107,11 @@ canvas {
 <script src="./CityObjects.js?v=18"></script>
 <script src="./People.js?v=22"></script>
 
-<!-- MAIN CHARACTERS V7 -->
+<!-- MAIN CHARACTERS -->
 <script src="./PlayerCharacters.js?v=7"></script>
+
+<!-- GTA CAMERA CONTROLS -->
+<script src="./CameraControls.js?v=1"></script>
 
 <script src="./World.js?v=7"></script>
 </head>
@@ -166,8 +169,6 @@ canvas {
 
   const T = window.THREE;
 
-  /* CREATE SCENE */
-
   try {
     scene = new T.Scene();
 
@@ -214,8 +215,6 @@ canvas {
     return;
   }
 
-  /* RESIZE */
-
   function resizeGame() {
     if (!camera || !renderer) return;
 
@@ -230,8 +229,6 @@ canvas {
 
   window.addEventListener("resize", resizeGame);
   window.addEventListener("orientationchange", resizeGame);
-
-  /* LOAD WORLD */
 
   function worldLoaded() {
     worldReady = true;
@@ -290,80 +287,6 @@ canvas {
   }
 
   initializeWorld();
-
-  /* CAMERA */
-
-  let dragging = false;
-  let lastX = 0;
-  let lastY = 0;
-
-  let theta = 0;
-  let phi = 1.17;
-  let radius = 18;
-
-  const target = new T.Vector3(0, 1, 0);
-
-  function updateCamera() {
-    phi = Math.max(0.35, Math.min(1.48, phi));
-    radius = Math.max(8, Math.min(150, radius));
-
-    camera.position.x =
-      target.x + radius * Math.sin(phi) * Math.sin(theta);
-
-    camera.position.y =
-      target.y + radius * Math.cos(phi);
-
-    camera.position.z =
-      target.z + radius * Math.sin(phi) * Math.cos(theta);
-
-    camera.lookAt(target);
-  }
-
-  updateCamera();
-
-  const canvas = renderer.domElement;
-
-  canvas.addEventListener("pointerdown", function (event) {
-    if (!started) return;
-
-    dragging = true;
-    lastX = event.clientX;
-    lastY = event.clientY;
-
-    if (canvas.setPointerCapture) {
-      canvas.setPointerCapture(event.pointerId);
-    }
-  });
-
-  canvas.addEventListener("pointermove", function (event) {
-    if (!dragging) return;
-
-    const dx = event.clientX - lastX;
-    const dy = event.clientY - lastY;
-
-    lastX = event.clientX;
-    lastY = event.clientY;
-
-    theta -= dx * 0.006;
-    phi += dy * 0.004;
-
-    updateCamera();
-  });
-
-  function stopDragging() {
-    dragging = false;
-  }
-
-  canvas.addEventListener("pointerup", stopDragging);
-  canvas.addEventListener("pointercancel", stopDragging);
-  canvas.addEventListener("lostpointercapture", stopDragging);
-
-  canvas.addEventListener("wheel", function (event) {
-    if (!started) return;
-
-    radius += event.deltaY * 0.04;
-    updateCamera();
-  }, { passive: true });
 
   /* START GAME */
 
@@ -464,5 +387,4 @@ canvas {
 </script>
 
 </body>
-  </html>
-  
+</html>
