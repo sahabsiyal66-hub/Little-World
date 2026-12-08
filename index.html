@@ -105,10 +105,10 @@ canvas {
 <script src="./Sky.js?v=15"></script>
 <script src="./Ground.js?v=11"></script>
 <script src="./CityObjects.js?v=18"></script>
-<script src="./People.js?v=21"></script>
+<script src="./People.js?v=22"></script>
 
-<!-- MAIN CHARACTERS V4 -->
-<script src="./PlayerCharacters.js?v=4"></script>
+<!-- MAIN CHARACTERS V5 -->
+<script src="./PlayerCharacters.js?v=5"></script>
 
 <script src="./World.js?v=7"></script>
 </head>
@@ -373,9 +373,17 @@ canvas {
     const api = window.LittleWorld;
     const players = api && api.playerCharacters;
 
-    if (!players || !players.ready || players.characters.length === 0) {
+    if (!players || !players.ready || !players.characters.length) {
+      if (players && players.error) {
+        showError("Main character error: " + players.error);
+        return;
+      }
+
       loadingText.textContent =
-        "Main characters load ho rahe hain. Thori dair baad dobara START dabayein.";
+        players && players.loading
+          ? "Main characters load ho rahe hain..."
+          : "Main characters initialize nahi huay. Page refresh karein.";
+
       loaderElement.style.display = "block";
       return;
     }
@@ -409,7 +417,6 @@ canvas {
     if (typeof api.showPlayerSelection === "function") {
       api.showPlayerSelection();
     }
-
   }
 
   startButton.addEventListener("click", startGame);
