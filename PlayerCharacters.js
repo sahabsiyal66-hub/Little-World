@@ -1,6 +1,7 @@
 
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V7
-   Main characters, camera follow and minimap.
+/* LITTLE WORLD ❤️ PLAYER CHARACTERS V8
+   HUD hidden until character selection.
+   Clean minimap: roads + player dot only.
    Existing People.js / NPC system untouched.
 */
 (function () {
@@ -354,10 +355,20 @@
           this.ready = true;
           this.buildUI();
 
+          window.dispatchEvent(
+            new CustomEvent("lw-players-ready")
+          );
+
           console.log("Little World characters ready ❤️");
         } catch (error) {
           this.error = error.message || String(error);
           console.error("Player loading error:", error);
+
+          window.dispatchEvent(
+            new CustomEvent("lw-players-error", {
+              detail: this.error
+            })
+          );
         } finally {
           this.loading = false;
         }
@@ -389,6 +400,16 @@
         #lwControls {
           position:fixed; z-index:90; inset:0;
           display:none; pointer-events:none; font-family:Arial;
+        }
+        #lwControls:not(.lw-active) #lwMapBox,
+        #lwControls:not(.lw-active) #lwPlaceName,
+        #lwControls:not(.lw-active) #lwHint,
+        #lwControls:not(.lw-active) #lwSwitch,
+        #lwControls:not(.lw-active) #lwStick,
+        #lwControls:not(.lw-active) #lwJump,
+        #lwControls:not(.lw-active) #lwSprint,
+        #lwControls:not(.lw-active) #lwLook {
+          display:none !important;
         }
         #lwStick {
           position:absolute; left:22px; bottom:22px;
@@ -448,6 +469,36 @@
           font:bold 11px Arial;
           pointer-events:none;
         }
+        @media (max-width:600px) {
+          #lwMapBox {
+            width:112px; height:112px;
+            top:8px; left:8px;
+          }
+          #lwPlaceName {
+            top:126px; left:8px;
+            max-width:145px; font-size:10px;
+          }
+          #lwHint {
+            top:8px; font-size:10px;
+            max-width:48vw; white-space:normal;
+            text-align:center;
+          }
+          #lwStick {
+            width:100px; height:100px;
+            left:14px; bottom:14px;
+          }
+          #lwKnob {
+            left:27px; top:27px;
+            width:42px; height:42px;
+          }
+          .lwAction {
+            width:55px; height:55px;
+            font-size:11px;
+          }
+          #lwSprint { bottom:18px; right:80px; }
+          #lwJump { bottom:82px; right:14px; }
+          #lwSwitch { top:8px; right:8px; }
+        }
       `;
       document.head.appendChild(style);
 
@@ -477,6 +528,15 @@
         <button class="lwAction" id="lwSwitch">CHANGE</button>
       `;
       document.body.appendChild(controls);
+
+      // All gameplay HUD elements start hidden.
+      [
+        "lwMapBox", "lwPlaceName", "lwHint", "lwSwitch",
+        "lwStick", "lwJump", "lwSprint", "lwLook"
+      ].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = "none";
+      });
 
       this.mapCanvas = document.getElementById("lwMap");
       this.mapContext = this.mapCanvas.getContext("2d");
@@ -515,7 +575,18 @@
       if (!this.uiBuilt) return;
 
       document.getElementById("lwSelect").style.display = "grid";
-      document.getElementById("lwControls").style.display = "none";
+
+      const controls = document.getElementById("lwControls");
+      controls.classList.remove("lw-active");
+      controls.style.display = "none";
+
+      [
+        "lwMapBox", "lwPlaceName", "lwHint", "lwSwitch",
+        "lwStick", "lwJump", "lwSprint", "lwLook"
+      ].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = "none";
+      });
 
       this.moveX = 0;
       this.moveZ = 0;
@@ -535,7 +606,18 @@
       this.lastCameraPosition = null;
 
       document.getElementById("lwSelect").style.display = "none";
-      document.getElementById("lwControls").style.display = "block";
+
+      const controls = document.getElementById("lwControls");
+      controls.classList.add("lw-active");
+      controls.style.display = "block";
+
+      [
+        "lwMapBox", "lwPlaceName", "lwHint", "lwSwitch",
+        "lwStick", "lwJump", "lwSprint", "lwLook"
+      ].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = "block";
+      });
 
       this.changeAnimation(found, "idle");
       this.updateCamera(1);
@@ -619,7 +701,26 @@
       const p = obj.position;
       const distance = 6.2;
 
-      // Camera character ke face ke opposite side par rahega.
+      const behindX = -Math.sin(obj.rotation.y);
+      const behindZ = -Math.cos(obj.rotation.y);
+
+      const desired = new T.Vector3(
+        p.x + behindX * distance,
+        p.y + 2.8,
+        p.z + behindZ * distance
+      );
+
+      if (dt >= 1 || !this.lastCameraPosition) {
+        this.camera.position.copy(desired);
+      } else {
+        this.camera.position.
+    updateCamera(dt) {
+      if (!this.selected || !this.camera) return;
+
+      const obj = this.selected.object;
+      const p = obj.position;
+      const distance = 6.2;
+
       const behindX = -Math.sin(obj.rotation.y);
       const behindZ = -Math.cos(obj.rotation.y);
 
@@ -654,7 +755,7 @@
       ctx.fillStyle = "#263b35";
       ctx.fillRect(0, 0, size, size);
 
-      // Map par simple road grid.
+      // Roads only. No place labels.
       ctx.strokeStyle = "rgba(220,220,220,.35)";
       ctx.lineWidth = 5;
 
@@ -672,27 +773,11 @@
         ctx.stroke();
       });
 
-      const toMap = (x, z) => ({
-        x: (x + range) / (range * 2) * size,
-        y: (z + range) / (range * 2) * size
-      });
-
-      // Named places.
-      this.places.forEach(place => {
-        const m = toMap(place.x, place.z);
-
-        ctx.fillStyle = "#f1c86b";
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, 5, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = "white";
-        ctx.font = "9px Arial";
-        ctx.fillText(place.name, m.x + 7, m.y - 5);
-      });
-
-      // Player marker.
-      const player = toMap(p.x, p.z);
+      // Player marker only.
+      const player = {
+        x: (p.x + range) / (range * 2) * size,
+        y: (p.z + range) / (range * 2) * size
+      };
 
       ctx.fillStyle = "#31d7ff";
       ctx.beginPath();
@@ -703,7 +788,7 @@
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Nearest named location.
+      // Nearby place name stays outside the minimap.
       let nearest = null;
       let nearestDistance = Infinity;
 
@@ -724,7 +809,8 @@
             "Aap " + nearest.name + " ke qareeb hain";
         } else {
           this.locationLabel.textContent =
-            "Qareebi jagah: " + nearest.name        }
+            "Qareebi jagah: " + nearest.name;
+        }
       }
     },
 
@@ -800,3 +886,4 @@
   };
 
 })();
+                            
