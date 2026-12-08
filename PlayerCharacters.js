@@ -1,9 +1,8 @@
 
 /* LITTLE WORLD ❤️
-   PLAYER CHARACTERS V1
-   Separate male + female main characters
-   Existing NPCs remain untouched.
-   Three.js r128
+   PLAYER CHARACTERS V2
+   Unique male and female faces
+   NPC system untouched
 */
 
 (function () {
@@ -12,8 +11,8 @@
   const T = window.THREE;
   const api = window.LittleWorld = window.LittleWorld || {};
 
-  if (!T) {
-    console.error("PlayerCharacters: THREE.js missing");
+  if (!T || !T.GLTFLoader) {
+    console.error("PlayerCharacters: THREE or GLTFLoader missing");
     return;
   }
 
@@ -40,21 +39,110 @@
       }
     ],
 
-    prepare: function (root, name) {
-      let meshes = 0;
+    setColor: function (material, color) {
+      if (!material) return;
+
+      const list = Array.isArray(material)
+        ? material
+        : [material];
+
+      list.forEach(function (mat) {
+        if (mat && mat.color) {
+          mat = mat.clone();
+          mat.color.set(color);
+        }
+      });
+    },
+
+    styleFace: function (root, gender) {
+      const male = gender === "male";
+
+      const colors = male
+        ? {
+            skin: 0xb97955,
+            hair: 0x17151c,
+            eyes: 0x69401f,
+            brows: 0x211713,
+            mouth: 0x713d35
+          }
+        : {
+            skin: 0xd89a78,
+            hair: 0x54271d,
+            eyes: 0x42634a,
+            brows: 0x49251d,
+            mouth: 0x984d58
+          };
 
       root.traverse(function (obj) {
         if (!obj.isMesh) return;
 
-        meshes++;
+        const name = (obj.name || "").toLowerCase();
+
+        let color = null;
+
+        if (
+          name === "head" ||
+          name.indexOf("ear") !== -1 ||
+          name === "nose" ||
+          name.indexOf("neck") !== -1
+        ) {
+          color = colors.skin;
+        }
+
+        if (
+          name.indexOf("hair") !== -1 ||
+          name === "beard"
+        ) {
+          color = colors.hair;
+        }
+
+        if (name.indexOf("iris") !== -1) {
+          color = colors.eyes;
+        }
+
+        if (name.indexOf("brow") !== -1) {
+          color = colors.brows;
+        }
+
+        if (name.indexOf("mouth") !== -1) {
+          color = colors.mouth;
+        }
+
+        if (color !== null) {
+          const original = obj.material;
+
+          if (Array.isArray(original)) {
+            obj.material = original.map(function (mat) {
+              const copy = mat.clone();
+              if (copy.color) copy.color.set(color);
+              return copy;
+            });
+          } else if (original) {
+            obj.material = original.clone();
+            if (obj.material.color) {
+              obj.material.color.set(color);
+            }
+          }
+        }
+
         obj.castShadow = false;
         obj.receiveShadow = false;
         obj.frustumCulled = true;
       });
+    },
+
+    prepare: function (root, gender) {
+      let meshes = 0;
+
+      root.traverse(function (obj) {
+        if (obj.isMesh) meshes++;
+      });
 
       if (!meshes) {
-        throw new Error(name + " model mein mesh nahi mila");
+        throw new Error(gender + " model mein mesh nahi mila");
       }
+
+      this.styleFace(root, gender);
 
       root.updateMatrixWorld(true);
 
@@ -65,7 +153,7 @@
       bounds.getSize(size);
 
       if (!isFinite(size.y) || size.y < 0.05) {
-        throw new Error(name + " model ki height valid nahi");
+        throw new Error(gender + " model ki height invalid hai");
       }
 
       root.scale.multiplyScalar(1.7 / size.y);
@@ -85,11 +173,6 @@
 
     loadOne: function (model) {
       return new Promise(function (resolve, reject) {
-        if (!T.GLTFLoader) {
-          reject(new Error("GLTFLoader available nahi"));
-          return;
-        }
-
         const loader = new T.GLTFLoader();
 
         loader.load(
@@ -98,7 +181,7 @@
           function (gltf) {
             try {
               if (!gltf || !gltf.scene) {
-                throw new Error(model.name + " GLB empty hai");
+                throw new Error(model.name + " model empty hai");
               }
 
               const root = Players.prepare(
@@ -111,17 +194,9 @@
 
               Players.scene.add(root);
 
-              if (
-                gltf.animations &&
-                gltf.animations.length
-              ) {
+              if (gltf.animations && gltf.animations.length) {
                 const mixer = new T.AnimationMixer(root);
-
-                const clip = gltf.animations.find(function (item) {
-                  return /idle|stand/i.test(item.name || "");
-                }) || gltf.animations[0];
-
-                mixer.clipAction(clip).play();
+                mixer.clipAction(gltf.animations[0]).play();
                 Players.mixers.push(mixer);
               }
 
@@ -130,11 +205,7 @@
                 object: root
               });
 
-              console.log(
-                "Main character loaded:",
-                model.name
-              );
-
+              console.log("Main character loaded:", model.name);
               resolve(root);
 
             } catch (error) {
@@ -142,32 +213,16 @@
             }
           },
 
-          function (event) {
-            if (event.lengthComputable) {
-              console.log(
-                model.name + " main character:",
-                Math.round(
-                  event.loaded / event.total * 100
-                ) + "%"
-              );
-            }
-          },
-
+          undefined,
           reject
         );
       });
     },
 
     addPlayerCharacters: function (scene) {
-      if (!scene || !scene.isScene) {
-        this.error = "Invalid scene";
-        return false;
-      }
+      if (!scene || !scene.isScene) return false;
 
-      if (
-        this.scene === scene &&
-        (this.loading || this.ready)
-      ) {
+      if (this.scene === scene && (this.loading || this.ready)) {
         return true;
       }
 
@@ -180,28 +235,23 @@
           return Players.loadOne(model);
         })
       ).then(function (results) {
-        const failed = results.filter(function (result) {
-          return result.status === "rejected";
-        });
-
         Players.loading = false;
         Players.ready = Players.characters.length > 0;
 
+        const failed = results.filter(function (r) {
+          return r.status === "rejected";
+        });
+
         if (failed.length) {
-          Players.error = failed.map(function (result) {
-            return result.reason && result.reason.message
-              ? result.reason.message
-              : String(result.reason);
+          Players.error = failed.map(function (r) {
+            return String(r.reason);
           }).join("; ");
 
-          console.error(
-            "Player character load issue:",
-            Players.error
-          );
+          console.error("Character loading issue:", Players.error);
         }
 
         console.log(
-          "Main characters ready:",
+          "Unique main characters ready:",
           Players.characters.length + "/2"
         );
       });
@@ -210,12 +260,7 @@
     },
 
     updatePlayerCharacters: function (delta) {
-      if (!this.mixers.length) return;
-
-      const dt = Math.min(
-        Math.max(delta || 0, 0),
-        0.1
-      );
+      const dt = Math.min(Math.max(delta || 0, 0), 0.1);
 
       this.mixers.forEach(function (mixer) {
         mixer.update(dt);
@@ -233,16 +278,12 @@
   };
 
   api.playerCharacters = Players;
-
   api.addPlayerCharacters =
     Players.addPlayerCharacters.bind(Players);
-
   api.updatePlayerCharacters =
     Players.updatePlayerCharacters.bind(Players);
 
-  console.log(
-    "Little World PlayerCharacters V1 ready ❤️"
-  );
+  console.log("Little World PlayerCharacters V2 ready ❤️");
 
 })();
-        
+       
