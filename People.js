@@ -1,40 +1,36 @@
 
 /* ==========================================
    LITTLE WORLD ❤️
-   PEOPLE SYSTEM V18
-   10 NPCs + LIGHTWEIGHT AI
-   Android Performance
-   Three.js r128
+   PEOPLE SYSTEM V19
+   16 NPCs: 8 Male + 8 Female
+   FBX + GLB, animation + lightweight AI
+   Three.js r128 / Android friendly
    ========================================== */
 
 (function () {
   "use strict";
 
   const T = window.THREE;
-
   if (!T) {
-    console.error("People V18: THREE.js missing");
+    console.error("People V19: THREE.js missing");
     return;
   }
 
-  const api = window.LittleWorld =
-    window.LittleWorld || {};
+  const api = window.LittleWorld = window.LittleWorld || {};
 
   const People = {
     scene: null,
-
     loading: false,
     ready: false,
     failed: false,
     error: null,
 
-    // One FBX model, cloned into 10 NPCs.
-    npcCount: 10,
-    model: "./Athletic_man.fbx",
+    npcCount: 16,
+    maleModel: "./Athletic_man.fbx",
+    femaleModel: "./casual-woman.glb",
 
-    template: null,
+    templates: { male: null, female: null },
     characters: [],
-
     lastTime: 0,
     lastAIUpdate: 0,
     aiInterval: 0.30,
@@ -56,30 +52,23 @@
         const scripts = document.getElementsByTagName("script");
 
         for (let i = 0; i < scripts.length; i++) {
-          const existing = scripts[i];
+          const old = scripts[i];
 
-          if (existing.src === url) {
-            if (existing.dataset.loaded === "yes") {
+          if (old.src === url) {
+            if (old.dataset.loaded === "yes") {
               resolve();
               return;
             }
 
-            if (existing.dataset.loading === "yes") {
-              existing.addEventListener("load", resolve, {
-                once: true
-              });
-
-              existing.addEventListener("error", reject, {
-                once: true
-              });
-
+            if (old.dataset.loading === "yes") {
+              old.addEventListener("load", resolve, { once: true });
+              old.addEventListener("error", reject, { once: true });
               return;
             }
           }
         }
 
         const script = document.createElement("script");
-
         script.src = url;
         script.async = false;
         script.dataset.loading = "yes";
@@ -92,7 +81,7 @@
 
         script.onerror = function () {
           script.remove();
-          reject(new Error("Dependency failed: " + url));
+          reject(new Error("NPC dependency failed: " + url));
         };
 
         document.head.appendChild(script);
@@ -100,95 +89,126 @@
     },
 
     loadDependencies: async function () {
-      if (T.FBXLoader && T.SkeletonUtils &&
-          T.SkeletonUtils.clone) {
-        return;
-      }
-
-      for (const url of this.dependencies) {
-        await this.loadScript(url);
+      if (!(T.FBXLoader && T.SkeletonUtils && T.SkeletonUtils.clone)) {
+        for (const url of this.dependencies) {
+          await this.loadScript(url);
+        }
       }
 
       if (!T.FBXLoader) {
         throw new Error("FBXLoader unavailable");
       }
 
-      if (!T.SkeletonUtils ||
-          !T.SkeletonUtils.clone) {
+      if (!T.SkeletonUtils || !T.SkeletonUtils.clone) {
         throw new Error("SkeletonUtils unavailable");
+      }
+
+      if (!T.GLTFLoader) {
+        throw new Error("GLTFLoader.js unavailable");
       }
     },
 
-    loadModel: function () {
+    loadMale: function () {
       const loader = new T.FBXLoader();
 
       return new Promise(function (resolve, reject) {
         loader.load(
-          People.model,
+          People.maleModel,
 
           function (model) {
             if (!model) {
-              reject(new Error("Empty NPC model"));
+              reject(new Error("Male FBX empty"));
               return;
             }
 
-            resolve(model);
+            resolve({
+              root: model,
+              clips: model.animations || []
+            });
           },
 
           function (event) {
             if (event.lengthComputable) {
-              const percent = Math.round(
-                event.loaded / event.total * 100
+              People.log(
+                "Male NPC model:",
+                Math.round(event.loaded / event.total * 100) + "%"
               );
-
-              People.log("NPC model:", percent + "%");
             }
           },
 
           function () {
-            reject(
-              new Error(
-                "NPC model load failed: " + People.model
-              )
-            );
+            reject(new Error("Male model load failed"));
           }
         );
       });
     },
 
-    prepareModel: function (model) {
+    loadFemale: function () {
+      const loader = new T.GLTFLoader();
+
+      return new Promise(function (resolve, reject) {
+        loader.load(
+          People.femaleModel,
+
+          function (gltf) {
+            if (!gltf || !gltf.scene) {
+              reject(new Error("Female GLB empty"));
+              return;
+            }
+
+            resolve({
+              root: gltf.scene,
+              clips: gltf.animations || []
+            });
+          },
+
+          function (event) {
+            if (event.lengthComputable) {
+              People.log(
+                "Female NPC model:",
+                Math.round(event.loaded / event.total * 100) + "%"
+              );
+            }
+          },
+
+          function () {
+            reject(new Error("Female model load failed"));
+          }
+        );
+      });
+    },
+
+    prepareModel: function (root, clips, label) {
       let meshCount = 0;
 
-      model.traverse(function (object) {
+      root.traverse(function (object) {
         if (!object.isMesh) return;
 
         meshCount++;
-
         object.castShadow = false;
         object.receiveShadow = false;
         object.frustumCulled = true;
 
-        if (!object.material) return;
+        if (object.material) {
+          const mats = Array.isArray(object.material)
+            ? object.material
+            : [object.material];
 
-        const materials = Array.isArray(object.material)
-          ? object.material
-          : [object.material];
-
-        materials.forEach(function (material) {
-          if (!material) return;
-
-          material.side = T.DoubleSide;
-          material.needsUpdate = true;
-        });
+          mats.forEach(function (mat) {
+            if (!mat) return;
+            mat.side = T.DoubleSide;
+            mat.needsUpdate = true;
+          });
+        }
       });
 
-      if (meshCount === 0) {
-        throw new Error("FBX model has no visible mesh");
+      if (!meshCount) {
+        throw new Error(label + " model has no mesh");
       }
 
-      model.updateMatrixWorld(true);
+      root.updateMatrixWorld(true);
 
-      let box = new T.Box3().setFromObject(model);
+      let box = new T.Box3().setFromObject(root);
 
       const size = new T.Vector3();
       const center = new T.Vector3();
@@ -196,33 +216,32 @@
       box.getSize(size);
 
       if (!isFinite(size.y) || size.y <= 0.01) {
-        throw new Error("Invalid NPC model height");
+        throw new Error(label + " model height invalid");
       }
 
-      const targetHeight = 1.7;
-      const scaleFactor = targetHeight / size.y;
+      root.scale.multiplyScalar(1.7 / size.y);
+      root.updateMatrixWorld(true);
 
-      model.scale.multiplyScalar(scaleFactor);
-      model.updateMatrixWorld(true);
-
-      box = new T.Box3().setFromObject(model);
+      box = new T.Box3().setFromObject(root);
       box.getCenter(center);
 
-      model.position.x -= center.x;
-      model.position.z -= center.z;
-      model.position.y -= box.min.y;
+      root.position.x -= center.x;
+      root.position.z -= center.z;
+      root.position.y -= box.min.y;
 
-      model.updateMatrixWorld(true);
+      root.updateMatrixWorld(true);
 
-      this.log("NPC model prepared:", {
+      this.log(label + " NPC prepared:", {
         meshes: meshCount,
-        height: targetHeight,
-        animations: model.animations
-          ? model.animations.length
-          : 0
+        animations: clips.map(function (clip) {
+          return clip.name;
+        })
       });
 
-      return model;
+      return {
+        root: root,
+        clips: clips
+      };
     },
 
     findAnimation: function (clips, pattern) {
@@ -234,10 +253,7 @@
     },
 
     playAnimation: function (entry, action) {
-      if (!action ||
-          entry.data.activeAction === action) {
-        return;
-      }
+      if (!action || entry.data.activeAction === action) return;
 
       if (entry.data.activeAction) {
         entry.data.activeAction.fadeOut(0.18);
@@ -252,55 +268,81 @@
     },
 
     createNPCs: function () {
-      const clips = this.template.animations || [];
-
-      const walkClip = this.findAnimation(
-        clips,
-        /walk|walking|locomotion/i
-      );
-
-      const idleClip = this.findAnimation(
-        clips,
-        /idle|stand|standing/i
-      );
-
-      const waveClip = this.findAnimation(
-        clips,
-        /wave|greet|hello/i
-      );
-
-      this.log(
-        "NPC animations:",
-        clips.map(function (clip) {
-          return clip.name;
-        })
-      );
-
-      // Sidewalk positions around the central city.
       const positions = [
         { x: 30, z: 9 },
         { x: -30, z: 9 },
         { x: 30, z: -9 },
         { x: -30, z: -9 },
+
         { x: 9, z: 30 },
         { x: -9, z: 30 },
         { x: 9, z: -30 },
         { x: -9, z: -30 },
-        // Two extra NPCs on clear sidewalk sections.
+
         { x: 68.2, z: 30 },
-        { x: 51.8, z: -30 }
+        { x: 51.8, z: -30 },
+
+        { x: -68.2, z: 30 },
+        { x: -51.8, z: -30 },
+
+        { x: 30, z: 68.2 },
+        { x: -30, z: 51.8 },
+
+        { x: 30, z: -68.2 },
+        { x: -30, z: -51.8 }
       ];
 
-      for (let i = 0; i < this.npcCount; i++) {
-        const character =
-          T.SkeletonUtils.clone(this.template);
+      const bothAvailable = !!(
+        this.templates.male &&
+        this.templates.female
+      );
 
-        const position = positions[i];
+      const onlyTemplate =
+        this.templates.male ||
+        this.templates.female;
+
+      if (!onlyTemplate) {
+        throw new Error("No NPC model could be loaded");
+      }
+
+      for (let i = 0; i < this.npcCount; i++) {
+        let gender;
+
+        if (bothAvailable) {
+          gender = (i % 2 === 0) ? "male" : "female";
+        } else {
+          gender = this.templates.male ? "male" : "female";
+        }
+
+        const template =
+          this.templates[gender] || onlyTemplate;
+
+        const clips = template.clips || [];
+
+        const walkClip = this.findAnimation(
+          clips,
+          /walk|walking|locomotion/i
+        );
+
+        const idleClip = this.findAnimation(
+          clips,
+          /idle|stand|standing/i
+        );
+
+        const waveClip = this.findAnimation(
+          clips,
+          /wave|greet|hello/i
+        );
+
+        const character =
+          T.SkeletonUtils.clone(template.root);
+
+        const pos = positions[i];
 
         character.position.set(
-          position.x,
+          pos.x,
           0,
-          position.z
+          pos.z
         );
 
         character.scale.multiplyScalar(
@@ -317,43 +359,42 @@
         const data = {
           npc: true,
           id: i + 1,
+          gender: gender,
 
           state: "walk",
           mood: "calm",
 
           direction: Math.random() * Math.PI * 2,
-          speed: 0.55 + Math.random() * 0.18,
+          speed: 0.48 + Math.random() * 0.18,
 
-          originX: position.x,
-          originZ: position.z,
+          originX: pos.x,
+          originZ: pos.z,
 
-          // Keep NPCs close to their sidewalk area.
           radius: 3.5,
 
           stateTimer: 1 + Math.random() * 3,
           moodTimer: 12 + Math.random() * 15,
 
-          walkAction: null,
-          idleAction: null,
-          waveAction: null,
-          activeAction: null,
+          walkAction: walkClip
+            ? mixer.clipAction(walkClip)
+            : null,
 
+          idleAction: idleClip
+            ? mixer.clipAction(idleClip)
+            : null,
+
+          waveAction: waveClip
+            ? mixer.clipAction(waveClip)
+            : null,
+
+          activeAction: null,
           canWalk: !!walkClip
         };
 
-        if (walkClip) {
-          data.walkAction = mixer.clipAction(walkClip);
+        if (data.walkAction) {
           data.walkAction.setEffectiveTimeScale(
             0.85 + Math.random() * 0.15
           );
-        }
-
-        if (idleClip) {
-          data.idleAction = mixer.clipAction(idleClip);
-        }
-
-        if (waveClip) {
-          data.waveAction = mixer.clipAction(waveClip);
         }
 
         character.userData = data;
@@ -377,54 +418,50 @@
     },
 
     changeMood: function (entry, mood) {
-      const data = entry.data;
-      data.mood = mood;
+      entry.data.mood = mood;
 
       entry.object.traverse(function (object) {
-        if (!object.morphTargetDictionary ||
-            !object.morphTargetInfluences) {
+        if (
+          !object.morphTargetDictionary ||
+          !object.morphTargetInfluences
+        ) {
           return;
         }
 
-        const dictionary = object.morphTargetDictionary;
-        const influences = object.morphTargetInfluences;
+        const dict = object.morphTargetDictionary;
+        const values = object.morphTargetInfluences;
 
-        Object.keys(dictionary).forEach(function (name) {
+        Object.keys(dict).forEach(function (name) {
           const key = name.toLowerCase();
           let value = 0;
 
-          if (mood === "happy" &&
-              /smile|happy|joy/i.test(key)) {
-            value = 0.55;
-          }
+          if (
+            mood === "happy" &&
+            /smile|happy|joy/i.test(key)
+          ) value = 0.5;
 
-          if (mood === "angry" &&
-              /angry|mad|frown/i.test(key)) {
-            value = 0.55;
-          }
+          if (
+            mood === "sad" &&
+            /sad|frown/i.test(key)
+          ) value = 0.4;
 
-          if (mood === "sad" &&
-              /sad|frown/i.test(key)) {
-            value = 0.45;
-          }
+          if (
+            mood === "surprised" &&
+            /surprise|shock/i.test(key)
+          ) value = 0.5;
 
-          if (mood === "surprised" &&
-              /surprise|shock/i.test(key)) {
-            value = 0.55;
-          }
-
-          influences[dictionary[name]] = value;
+          values[dict[name]] = value;
         });
       });
     },
 
     findNearbyNPC: function (entry) {
-      const position = entry.object.position;
+      const p = entry.object.position;
 
       for (const other of this.characters) {
         if (other === entry) continue;
 
-        const distance = position.distanceTo(
+        const distance = p.distanceTo(
           other.object.position
         );
 
@@ -443,7 +480,6 @@
       data.stateTimer -= dt;
       data.moodTimer -= dt;
 
-      // Change personality mood occasionally.
       if (data.moodTimer <= 0) {
         const moods = [
           "calm",
@@ -461,7 +497,6 @@
         data.moodTimer = 15 + Math.random() * 20;
       }
 
-      // Choose the next activity.
       if (data.stateTimer <= 0) {
         const choice = Math.random();
 
@@ -498,28 +533,23 @@
         }
       }
 
-      // Walk inside the NPC's assigned area.
       if (data.state === "walk" && data.canWalk) {
-        const nextX =
+        const nx =
           npc.position.x +
           Math.sin(data.direction) * data.speed * dt;
 
-        const nextZ =
+        const nz =
           npc.position.z +
           Math.cos(data.direction) * data.speed * dt;
 
-        const dx = nextX - data.originX;
-        const dz = nextZ - data.originZ;
+        const dx = nx - data.originX;
+        const dz = nz - data.originZ;
 
-        const distance = Math.sqrt(
-          dx * dx + dz * dz
-        );
-
-        if (distance > data.radius) {
+        if (Math.sqrt(dx * dx + dz * dz) > data.radius) {
           data.direction += Math.PI;
         } else {
-          npc.position.x = nextX;
-          npc.position.z = nextZ;
+          npc.position.x = nx;
+          npc.position.z = nz;
         }
 
         npc.rotation.y = Math.atan2(
@@ -528,14 +558,12 @@
         );
       }
 
-      // Look around while standing.
       if (data.state === "look") {
         npc.rotation.y +=
           Math.sin(Date.now() * 0.001 + data.id) *
           dt * 0.25;
       }
 
-      // Nearby NPCs can stop and greet one another.
       const nearby = this.findNearbyNPC(entry);
 
       if (
@@ -554,7 +582,10 @@
 
         npc.rotation.y = Math.atan2(dx, dz);
 
-        if (data.waveAction && Math.random() < 0.5) {
+        if (
+          data.waveAction &&
+          Math.random() < 0.5
+        ) {
           this.playAnimation(entry, data.waveAction);
         } else if (data.idleAction) {
           this.playAnimation(entry, data.idleAction);
@@ -580,11 +611,51 @@
     load: async function () {
       await this.loadDependencies();
 
-      this.log("Loading NPC FBX...");
+      // Dono models parallel load honge.
+      // Ek model fail ho to doosra game ko chala sakega.
+      const results = await Promise.allSettled([
+        this.loadMale(),
+        this.loadFemale()
+      ]);
 
-      const model = await this.loadModel();
+      if (results[0].status === "fulfilled") {
+        const r = results[0].value;
 
-      this.template = this.prepareModel(model);
+        this.templates.male = this.prepareModel(
+          r.root,
+          r.clips,
+          "Male"
+        );
+      } else {
+        console.warn(
+          "Male NPC unavailable:",
+          results[0].reason
+        );
+      }
+
+      if (results[1].status === "fulfilled") {
+        const r = results[1].value;
+
+        this.templates.female = this.prepareModel(
+          r.root,
+          r.clips,
+          "Female"
+        );
+      } else {
+        console.warn(
+          "Female NPC unavailable:",
+          results[1].reason
+        );
+      }
+
+      if (
+        !this.templates.male &&
+        !this.templates.female
+      ) {
+        throw new Error(
+          "Male aur female dono NPC models load nahi huay"
+        );
+      }
 
       this.createNPCs();
 
@@ -592,11 +663,17 @@
       this.ready = true;
       this.failed = false;
 
-      this.log(
-        "NPC system ready ❤️",
-        this.characters.length,
-        "NPCs"
-      );
+      this.log("NPC system ready ❤️", {
+        total: this.characters.length,
+
+        male: this.characters.filter(function (e) {
+          return e.data.gender === "male";
+        }).length,
+
+        female: this.characters.filter(function (e) {
+          return e.data.gender === "female";
+        }).length
+      });
     },
 
     addPeople: function (scene) {
@@ -605,19 +682,19 @@
         return false;
       }
 
-      if (this.scene === scene) {
-        return true;
-      }
+      if (this.scene === scene) return true;
 
       this.scene = scene;
-
       this.loading = true;
       this.ready = false;
       this.failed = false;
       this.error = null;
 
       this.characters = [];
-      this.template = null;
+      this.templates = {
+        male: null,
+        female: null
+      };
 
       this.lastTime = 0;
       this.lastAIUpdate = 0;
@@ -667,7 +744,6 @@
       }
     },
 
-    // Compatible with index.html / World.js.
     update: function (time) {
       const now = Number(time);
 
@@ -684,7 +760,6 @@
       );
 
       this.lastTime = now;
-
       this.updatePeople(dt);
     },
 
@@ -695,22 +770,28 @@
         failed: this.failed,
         error: this.error,
 
-        modelsLoaded: this.template ? 1 : 0,
-        peopleCreated: this.characters.length,
-        totalNPCs: this.npcCount,
+        modelsLoaded:
+          (this.templates.male ? 1 : 0) +
+          (this.templates.female ? 1 : 0),
 
-        walkAnimation: !!(
-          this.template &&
-          this.findAnimation(
-            this.template.animations || [],
-            /walk|walking|locomotion/i
-          )
-        )
+        maleModelLoaded: !!this.templates.male,
+        femaleModelLoaded: !!this.templates.female,
+
+        peopleCreated: this.characters.length,
+
+        maleNPCs: this.characters.filter(function (e) {
+          return e.data.gender === "male";
+        }).length,
+
+        femaleNPCs: this.characters.filter(function (e) {
+          return e.data.gender === "female";
+        }).length,
+
+        totalNPCs: this.npcCount
       };
     }
   };
 
-  // Public API.
   api.addPeople = function (scene) {
     return People.addPeople(scene);
   };
@@ -726,7 +807,7 @@
   api.people = People;
   api.People = People;
 
-  console.log("Little World People V18 ready ❤️");
+  console.log("Little World People V19 ready ❤️");
 
 })();
      
