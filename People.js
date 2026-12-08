@@ -1,8 +1,8 @@
 
 /* ==========================================
    LITTLE WORLD ❤️
-   PEOPLE SYSTEM V17
-   8 NPCs + LIGHTWEIGHT AI
+   PEOPLE SYSTEM V18
+   10 NPCs + LIGHTWEIGHT AI
    Android Performance
    Three.js r128
    ========================================== */
@@ -13,7 +13,7 @@
   const T = window.THREE;
 
   if (!T) {
-    console.error("People V17: THREE.js missing");
+    console.error("People V18: THREE.js missing");
     return;
   }
 
@@ -28,8 +28,8 @@
     failed: false,
     error: null,
 
-    // One FBX model, cloned into 8 NPCs.
-    npcCount: 8,
+    // One FBX model, cloned into 10 NPCs.
+    npcCount: 10,
     model: "./Athletic_man.fbx",
 
     template: null,
@@ -285,7 +285,10 @@
         { x: 9, z: 30 },
         { x: -9, z: 30 },
         { x: 9, z: -30 },
-        { x: -9, z: -30 }
+        { x: -9, z: -30 },
+        // Two extra NPCs on clear sidewalk sections.
+        { x: 68.2, z: 30 },
+        { x: 51.8, z: -30 }
       ];
 
       for (let i = 0; i < this.npcCount; i++) {
@@ -723,7 +726,7 @@
   api.people = People;
   api.People = People;
 
-  console.log("Little World People V17 ready ❤️");
+  console.log("Little World People V18 ready ❤️");
 
 })();
-                         
+     
