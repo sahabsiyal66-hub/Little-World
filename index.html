@@ -107,8 +107,8 @@ canvas {
 <script src="./CityObjects.js?v=18"></script>
 <script src="./People.js?v=21"></script>
 
-<!-- TWO SEPARATE MAIN CHARACTERS -->
-<script src="./PlayerCharacters.js?v=1"></script>
+<!-- MAIN CHARACTERS V3 -->
+<script src="./PlayerCharacters.js?v=3"></script>
 
 <script src="./World.js?v=7"></script>
 </head>
@@ -231,7 +231,7 @@ canvas {
   window.addEventListener("resize", resizeGame);
   window.addEventListener("orientationchange", resizeGame);
 
-  /* LOAD WORLD AND MAIN CHARACTERS */
+  /* LOAD WORLD */
 
   function worldLoaded() {
     worldReady = true;
@@ -370,6 +370,16 @@ canvas {
   async function startGame() {
     if (!worldReady || started) return;
 
+    const api = window.LittleWorld;
+    const players = api && api.playerCharacters;
+
+    if (!players || !players.ready || players.characters.length === 0) {
+      loadingText.textContent =
+        "Main characters load ho rahe hain. Thori dair baad dobara START dabayein.";
+      loaderElement.style.display = "block";
+      return;
+    }
+
     try {
       if (document.documentElement.requestFullscreen) {
         await document.documentElement.requestFullscreen();
@@ -390,10 +400,16 @@ canvas {
     }
 
     started = true;
+    window.LittleWorldGameStarted = true;
+
     loading.style.display = "none";
 
     resizeGame();
-    updateCamera();
+
+    if (typeof api.showPlayerSelection === "function") {
+      api.showPlayerSelection();
+    }
+
   }
 
   startButton.addEventListener("click", startGame);
@@ -425,7 +441,7 @@ canvas {
       if (
         typeof api.updatePlayerCharacters === "function"
       ) {
-        api.updatePlayerCharacters(delta);
+        api.updatePlayerCharacters(delta, camera);
       }
 
       renderer.render(scene, camera);
