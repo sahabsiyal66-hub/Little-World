@@ -3,7 +3,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#101820">
 <title>Little World ❤️</title>
 
@@ -93,13 +93,15 @@ canvas {
   margin-top: 18px;
   max-width: 300px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 </style>
 
+<!-- THREE.JS AND GAME MODULES -->
 <script src="./three.min.js?v=128"></script>
 <script src="./GLTFLoader.js?v=1"></script>
 <script src="./Roads.js?v=6"></script>
-<script src="./Buildings.js?v=13"></script>
+<script src="./Buildings.js?v=14"></script>
 <script src="./Sky.js?v=15"></script>
 <script src="./Ground.js?v=11"></script>
 <script src="./CityObjects.js?v=17"></script>
@@ -136,6 +138,7 @@ canvas {
   let scene;
   let camera;
   let renderer;
+
   let worldReady = false;
   let started = false;
   let lastFrame = 0;
@@ -145,9 +148,11 @@ canvas {
   function showError(message) {
     errorBox.style.display = "block";
     errorBox.textContent = message;
+
     loadingText.textContent = "Game load nahi ho saka.";
     loaderElement.style.display = "none";
-    console.error(message);
+
+    console.error("LITTLE WORLD ERROR:", message);
   }
 
   if (!window.THREE) {
@@ -157,8 +162,11 @@ canvas {
 
   const T = window.THREE;
 
+  /* CREATE SCENE */
+
   try {
     scene = new T.Scene();
+
     scene.background = new T.Color(0x91b9d2);
     scene.fog = new T.Fog(0x91b9d2, 380, 850);
 
@@ -202,6 +210,8 @@ canvas {
     return;
   }
 
+  /* RESIZE */
+
   function resizeGame() {
     if (!camera || !renderer) return;
 
@@ -210,14 +220,18 @@ canvas {
 
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+
     renderer.setSize(width, height);
   }
 
   window.addEventListener("resize", resizeGame);
   window.addEventListener("orientationchange", resizeGame);
 
+  /* LOAD WORLD */
+
   function worldLoaded() {
     worldReady = true;
+
     loadingText.textContent = "City ready!";
     startButton.style.display = "block";
     loaderElement.style.display = "none";
@@ -249,10 +263,13 @@ canvas {
             showError("World initialization fail ho gayi.");
             return;
           }
+
           worldLoaded();
+
         }).catch(function (error) {
           showError("World error: " + error.message);
         });
+
       } else {
         worldLoaded();
       }
@@ -264,11 +281,12 @@ canvas {
 
   initializeWorld();
 
-  // Camera controls
+  /* THIRD-PERSON CAMERA */
 
   let dragging = false;
   let lastX = 0;
   let lastY = 0;
+
   let theta = 0;
   let phi = 1.17;
   let radius = 40;
@@ -299,6 +317,7 @@ canvas {
     if (!started) return;
 
     dragging = true;
+
     lastX = event.clientX;
     lastY = event.clientY;
 
@@ -337,7 +356,7 @@ canvas {
     updateCamera();
   }, { passive: true });
 
-  // Landscape lock on Start button
+  /* START GAME AND LANDSCAPE LOCK */
 
   async function startGame() {
     if (!worldReady || started) return;
@@ -362,6 +381,7 @@ canvas {
     }
 
     started = true;
+
     loading.style.display = "none";
 
     resizeGame();
@@ -370,7 +390,7 @@ canvas {
 
   startButton.addEventListener("click", startGame);
 
-  // Main animation loop
+  /* MAIN GAME LOOP */
 
   function animate(time) {
     requestAnimationFrame(animate);
@@ -378,30 +398,26 @@ canvas {
     if (!started || !worldReady) return;
 
     if (time - lastFrame < FPS_INTERVAL) return;
+
+    const delta = lastFrame
+      ? Math.min((time - lastFrame) / 1000, 0.1)
+      : 0;
+
     lastFrame = time;
 
     try {
       const api = window.LittleWorld;
 
+      /*
+        World.update ko seconds mein delta milta hai.
+        Sky aur People ko dobara alag update nahi karna.
+      */
+
       if (
         api.World &&
         typeof api.World.update === "function"
       ) {
-        api.World.update(time);
-      }
-
-      if (
-        api.Sky &&
-        typeof api.Sky.update === "function"
-      ) {
-        api.Sky.update(time);
-      }
-
-      if (
-        api.People &&
-        typeof api.People.update === "function"
-      ) {
-        api.People.update(time);
+        api.World.update(delta);
       }
 
       renderer.render(scene, camera);
@@ -417,4 +433,5 @@ canvas {
 </script>
 
 </body>
-</html>
+  </html>
+  
