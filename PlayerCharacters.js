@@ -1,7 +1,6 @@
 
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V8
-   HUD hidden until character selection.
-   Clean minimap: roads + player dot only.
+/* LITTLE WORLD ❤️ PLAYER CHARACTERS V9
+   Fixed duplicated updateCamera syntax.
    Existing People.js / NPC system untouched.
 */
 (function () {
@@ -529,7 +528,6 @@
       `;
       document.body.appendChild(controls);
 
-      // All gameplay HUD elements start hidden.
       [
         "lwMapBox", "lwPlaceName", "lwHint", "lwSwitch",
         "lwStick", "lwJump", "lwSprint", "lwLook"
@@ -713,33 +711,14 @@
       if (dt >= 1 || !this.lastCameraPosition) {
         this.camera.position.copy(desired);
       } else {
-        this.camera.position.
-    updateCamera(dt) {
-      if (!this.selected || !this.camera) return;
-
-      const obj = this.selected.object;
-      const p = obj.position;
-      const distance = 6.2;
-
-      const behindX = -Math.sin(obj.rotation.y);
-      const behindZ = -Math.cos(obj.rotation.y);
-
-      const desired = new T.Vector3(
-        p.x + behindX * distance,
-        p.y + 2.8,
-        p.z + behindZ * distance
-      );
-
-      if (dt >= 1 || !this.lastCameraPosition) {
-        this.camera.position.copy(desired);
-      } else {
         this.camera.position.lerp(
           desired,
           Math.min(1, dt * 7)
         );
       }
 
-      this.lastCameraPosition = desired.clone();
+      this.lastCa 
+meraPosition = desired.clone();
       this.camera.lookAt(p.x, p.y + 1, p.z);
     },
 
@@ -755,7 +734,6 @@
       ctx.fillStyle = "#263b35";
       ctx.fillRect(0, 0, size, size);
 
-      // Roads only. No place labels.
       ctx.strokeStyle = "rgba(220,220,220,.35)";
       ctx.lineWidth = 5;
 
@@ -773,7 +751,6 @@
         ctx.stroke();
       });
 
-      // Player marker only.
       const player = {
         x: (p.x + range) / (range * 2) * size,
         y: (p.z + range) / (range * 2) * size
@@ -788,7 +765,6 @@
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Nearby place name stays outside the minimap.
       let nearest = null;
       let nearestDistance = Infinity;
 
@@ -886,4 +862,3 @@
   };
 
 })();
-                            
