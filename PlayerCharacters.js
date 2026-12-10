@@ -1,13 +1,18 @@
 
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V10
-   Original V9 restored + player collision.
-   Existing People.js / NPC system untouched.
+/* LITTLE WORLD ❤️ PLAYER CHARACTERS V11
+   Camera-relative joystick direction fix.
+   Wall collision and existing NPC system preserved.
 */
 (function () {
   "use strict";
 
   const T = window.THREE;
   const api = window.LittleWorld = window.LittleWorld || {};
+
+  if (!T) {
+    console.error("Three.js load nahi hui.");
+    return;
+  }
 
   const P = {
     scene: null,
@@ -440,6 +445,7 @@
         #lwSwitch {
           top:18px; right:18px; border-radius:12px;
           width:auto; height:auto; padding:10px 13px;
+          pointer-events:auto;
         }
         #lwHint {
           position:absolute; top:20px; left:50%;
@@ -462,16 +468,14 @@
           z-index:2;
         }
         #lwMap {
-          width:100%; height:100%;
-          display:block;
+          width:100%; height:100%; display:block;
         }
         #lwPlaceName {
           position:absolute; top:175px; left:15px;
           max-width:190px; padding:7px 9px;
           border-radius:7px; color:white;
           background:rgba(0,0,0,.7);
-          font:bold 11px Arial;
-          pointer-events:none;
+          font:bold 11px Arial; pointer-events:none;
         }
         @media (max-width:600px) {
           #lwMapBox {
@@ -496,8 +500,7 @@
             width:42px; height:42px;
           }
           .lwAction {
-            width:55px; height:55px;
-            font-size:11px;
+            width:55px; height:55px; font-size:11px;
           }
           #lwSprint { bottom:18px; right:80px; }
           #lwJump { bottom:82px; right:14px; }
@@ -607,6 +610,7 @@
       this.onGround = true;
       this.walkTime = 0;
       this.lastCameraPosition = null;
+      this.cameraYaw = 0;
 
       document.getElementById("lwSelect").style.display = "none";
 
@@ -657,7 +661,7 @@
         let dx = e.clientX - (rect.left + rect.width / 2);
         let dy = e.clientY - (rect.top + rect.height / 2);
 
-        const max = 38;
+        const max = Math.min(rect.width, rect.height) * 0.36;
         const length = Math.sqrt(dx * dx + dy * dy);
 
         if (length > max) {
@@ -675,14 +679,19 @@
       pad.addEventListener("pointerdown", e => {
         e.preventDefault();
         active = true;
+
         if (pad.setPointerCapture) {
           pad.setPointerCapture(e.pointerId);
         }
+
         setPosition(e);
       });
 
       pad.addEventListener("pointermove", e => {
-        if (active) setPosition(e);
+        if (active) {
+          e.preventDefault();
+          setPosition(e);
+        }
       });
 
       function end() {
@@ -702,20 +711,25 @@
 
       const obj = this.selected.object;
       const p = obj.position;
+      const yaw = this.cameraYaw || 0;
       const distance = 6.2;
 
-      const behindX = -Math.sin(obj.rotation.y);
-      const behindZ = -Math.cos(obj.rotation.y);
-
       const desired = new T.Vector3(
-        p.x + behindX * distance,
+        p.x - Math.sin(yaw) * distance,
         p.y + 2.8,
-        p.z + behindZ * distance
+        p.z + Math.cos(yaw) * distance
       );
 
       if (dt >= 1 || !this.lastCameraPosition) {
         this.camera.position.copy(desired);
-      }       this.lastCameraPosition = this.camera.position.clone();
+      } else {
+        this.camera.position.lerp(
+          desired,
+          Math.min(1, Math.max(0, dt) * 7)
+        );
+      }
+
+      this.lastCameraPosition = this.camera.position.clone();
       this.camera.lookAt(p.x, p.y + 1, p.z);
     },
 
@@ -860,10 +874,11 @@
 
       const forward = -this.moveZ;
       const right = this.moveX;
-      const sin = Math.sin(this.cameraYaw);
-      const cos = Math.cos(this.cameraYaw);
+      const yaw = this.cameraYaw || 0;
+      const sin = Math.sin(yaw);
+      const cos = Math.cos(yaw);
 
-      const dx = right * cos - forward * sin;
+      const dx = right * cos + forward * sin;
       const dz = right * sin - forward * cos;
 
       const length = Math.sqrt(dx * dx + dz * dz);
