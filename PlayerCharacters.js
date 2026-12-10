@@ -710,27 +710,267 @@
       pad.addEventListener("lostpointercapture", end);
     },
 
+    
     updateCamera(dt) {
       if (!this.selected || !this.camera) return;
 
       const obj = this.selected.object;
       const p = obj.position;
-      const yaw = tconst yaw = this.cameraYaw || 0;
-this.cameraForward.set(
-  Math.sin(yaw), 0, -Math.cos(yaw)
-);
-this.cameraRight.set(
-  Math.cos(yaw), 0, Math.sin(yaw)
-);
-}
+      const yaw = this.cameraYaw || 0;
+      const distance = 6.2;
 
-const forwardInput = -this.moveZ;
-const rightInput = this.moveX;
+      const desired = this.cameraDesired.set(
+        p.x - Math.sin(yaw) * distance,
+        p.y + 2.8,
+        p.z + Math.cos(yaw) * distance
+      );
 
-const dx =
-  this.cameraRight.x * rightInput +
-  this.cameraForward.x * forwardInput;
+      if (dt >= 1 || !this.lastCameraPosition) {
+        this.camera.position.copy(desired);
+      } else {
+        this.camera.position.lerp(
+          desired,
+          Math.min(1, Math.max(0, dt) * 7)
+        );
+      }
 
-const dz =
-  this.cameraRight.z * rightInput +
-  this.cameraForward.z * forwardInput;
+      this.lastCameraPosition = true;
+      this.camera.lookAt(p.x, p.y + 1, p.z);
+    },
+
+    updateMap() {
+      if (!this.mapContext || !this.selected) return;
+
+      const ctx = this.mapContext;
+      const size = 300;
+      const p = this.selected.object.position;
+      const range = 300;
+
+      ctx.clearRect(0, 0, size, size);
+      ctx.fillStyle = "#263b35";
+      ctx.fillRect(0, 0, size, size);
+
+      ctx.strokeStyle = "rgba(220,220,220,.35)";
+      ctx.lineWidth = 5;
+
+      [-240, -180, -120, -60, 0, 60, 120, 180, 240].forEach(v => {
+        const x = (v + range) / (range * 2) * size;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, size);
+        ctx.stroke();
+
+        const y = (v + range) / (range * 2) * size;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(size, y);
+        ctx.stroke();
+      });
+
+      const player = {
+        x: (p.x + range) / (range * 2) * size,
+        y: (p.z + range) / (range * 2) * size
+      };
+
+      ctx.fillStyle = "#31d7ff";
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      let nearest = null;
+      let nearestDistance = Infinity;
+
+      this.places.forEach(place => {
+        const dx = p.x - place.x;
+        const dz = p.z - place.z;
+        const distance = Math.sqrt(dx * dx + dz * dz);
+
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearest = place;
+        }
+      });
+
+      if (nearest && this.locationLabel) {
+        this.locationLabel.textContent =
+          nearestDistance < 32
+            ? "Aap " + nearest.name + " ke qareeb hain"
+            : "Qareebi jagah: " + nearest.name;
+      }
+    },
+
+    isMovementBlocked(stepX, stepZ) {
+      if (!this.selected || (!stepX && !stepZ)) return false;
+
+      const player = this.selected.object;
+      const distance = Math.sqrt(stepX * stepX + stepZ * stepZ);
+      if (distance < 0.0001) return false;
+
+      const roots = [];
+      if (api.buildings && api.buildings.isObject3D) {
+        roots.push(api.buildings);
+      }
+      if (api.cityObjects && api.cityObjects.isObject3D) {
+        roots.push(api.cityObjects);
+      }
+      if (roots.length === 0) return false;
+
+      const sideX = -stepZ / distance;
+      const sideZ = stepX / distance;
+
+      this.collisionDirection.set(
+        stepX / distance, 0, stepZ / distance
+      );
+
+      this.collisionRaycaster.near = 0.05;
+      this.collisionRaycaster.far = distance + 0.42;
+
+      const offsets = [-0.25, 0, 0.25];
+
+      for (let i = 0; i < offsets.length; i++) {
+        const offset = offsets[i];
+
+        this.collisionOrigin.set(
+          player.position.x + sideX * offset,
+          player.position.y + 0.95,
+          player.position.z + sideZ * offset
+        );
+
+        this.collisionRaycaster.set(
+          this.collisionOrigin,
+          this.collisionDirection
+        );
+
+        const hits =
+          this.collisionRaycaster.intersectObjects(roots, true);
+
+        for (let j = 0; j < hits.length; j++) {
+          if (
+            hits[j].object.visible &&
+            hits[j].distance <= distance + 0.12
+          ) {
+            return true;
+          }
+        }
+      }
+
+      return false;
+    },
+
+    updatePlayerCharacters(delta, camera) {
+      const dt = Math.min(Math.max(Number(delta) || 0, 0), 0.1);
+
+      if (camera) this.camera = camera;
+      this.mixers.forEach(mixer => mixer.update(dt));
+
+      if (!this.selected) return;
+
+      const character = this.selected;
+      const obj = character.object;
+
+      if (this.camera) {
+        this.camera.getWorldDirection(this.cameraForward);
+        this.cameraForward.y = 0;
+
+        const forwardLength = this.cameraForward.length();
+
+        if (forwardLength > 0.0001) {
+          this.cameraForward.multiplyScalar(1 / forwardLength);
+        } else {
+          this.cameraForward.set(
+            Math.sin(this.cameraYaw || 0),
+            0,
+            -Math.cos(this.cameraYaw || 0)
+          );
+        }
+
+        this.cameraRight.set(
+          -this.cameraForward.z,
+          0,
+          this.cameraForward.x
+        );
+      } else {
+        const yaw = this.cameraYaw || 0;
+        this.cameraForward.set(
+          Math.sin(yaw), 0, -Math.cos(yaw)
+        );
+        this.cameraRight.set(
+          Math.cos(yaw), 0, Math.sin(yaw)
+        );
+      }
+
+      const forwardInput = -this.moveZ;
+      const rightInput = this.moveX;
+
+      const dx =
+        this.cameraRight.x * rightInput +
+        this.cameraForward.x * forwardInput;
+
+      const dz =
+        this.cameraRight.z * rightInput +
+        this.cameraForward.z * forwardInput;
+
+      const length = Math.sqrt(dx * dx + dz * dz);
+      const moving = length > 0.12;
+      const running = this.sprint && moving;
+
+      if (moving) {
+        const speed = running ? 6 : 3.2;
+        const stepX = (dx / length) * speed * dt;
+        const stepZ = (dz / length) * speed * dt;
+
+        if (!this.isMovementBlocked(stepX, 0)) {
+          obj.position.x += stepX;
+        }
+
+        if (!this.isMovementBlocked(0, stepZ)) {
+          obj.position.z += stepZ;
+        }
+
+        obj.rotation.y = Math.atan2(dx, dz);
+      }
+
+      if (!this.onGround || this.jumpVelocity > 0) {
+        obj.position.y += this.jumpVelocity * dt;
+        this.jumpVelocity -= 12 * dt;
+
+        if (obj.position.y <= 0) {
+          obj.position.y = 0;
+          this.jumpVelocity = 0;
+          this.onGround = true;
+        }
+      }
+
+      this.proceduralWalk(character, dt, moving, running);
+
+      this.changeAnimation(
+        character,
+        running ? "run" : moving ? "walk" : "idle"
+      );
+
+      this.updateCamera(dt);
+
+      this.mapUpdateTimer += dt;
+
+      if (this.mapUpdateTimer >= 0.15) {
+        this.mapUpdateTimer = 0;
+        this.updateMap();
+      }
+    }
+  };
+
+  api.playerCharacters = P;
+
+  api.addPlayerCharacters = function (scene) {
+    return P.addPlayerCharacters(scene);
+  };
+
+  api.showPlayerSelection = function () {
+    P.showSelection();
+  };
+
+  api.updatePlayerCharacters = function (delta, camera) {
+    P.updatePlayerCharacters(delta, camera);
+  };
+
+})();
