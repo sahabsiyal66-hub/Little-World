@@ -682,8 +682,8 @@
       ctx.restore();
 
       ctx.save();
-      , h / 2);
-      ctx.rotate(-this.cameraYaw);
+ctx.translate(w / 2, h / 2);
+ctx.rotate(-this.cameraYaw);
       ctx.fillStyle = "#35d8ff";
       ctx.beginPath();
       ctx.moveTo(0, -12);
