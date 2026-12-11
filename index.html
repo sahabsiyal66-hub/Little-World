@@ -220,7 +220,7 @@ body.lw-game-started #lwControls {
 <script src="./People.js?v=22"></script>
 
 <!-- PLAYER AND CAMERA -->
-<script src="./PlayerCharacters.js?v=14"></script>
+<script src="./PlayerCharacters.js?v=15"></script>
 <script src="./CameraControls.js?v=2"></script>
 
 <script src="./CityMap.js?v=1"></script>
@@ -327,17 +327,19 @@ body.lw-game-started #lwControls {
   function resizeGame() {
     if (!camera || !renderer) return;
 
-    camera.aspect = window.innerWidth / window.innerHeight;
+    const width = Math.max(1, game.clientWidth || window.innerWidth);
+    const height = Math.max(1, game.clientHeight || window.innerHeight);
+
+    camera.aspect = width / height;
     camera.updateProjectionMatrix();
 
-    renderer.setSize(
-      window.innerWidth,
-      window.innerHeight
-    );
+    renderer.setSize(width, height, false);
   }
 
   window.addEventListener("resize", resizeGame);
-  window.addEventListener("orientationchange", resizeGame);
+  window.addEventListener("orientationchange", function () {
+    setTimeout(resizeGame, 250);
+  });
 
   function worldLoaded() {
     worldReady = true;
