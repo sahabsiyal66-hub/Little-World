@@ -1,5 +1,7 @@
 
-/* LITTLE WORLD ❤️ GTA CAMERA + VISIBLE TOUCH CONTROLS V2 */
+/* LITTLE WORLD ❤️ CAMERA DRAG CONTROLS V3
+   Camera position is controlled ONLY by PlayerCharacters.js.
+*/
 (function () {
   "use strict";
 
@@ -181,34 +183,6 @@
     look.addEventListener("lostpointercapture", stopCamera);
   };
 
-  P.updateCamera = function (dt) {
-    if (!this.selected || !this.camera) return;
-
-    const obj = this.selected.object;
-    const p = obj.position;
-    const yaw = this.cameraYaw || 0;
-    const distance = 6.2;
-
-    // Camera player ke peeche rahega.
-    const desired = new window.THREE.Vector3(
-      p.x - Math.sin(yaw) * distance,
-      p.y + 2.8,
-      p.z + Math.cos(yaw) * distance
-    );
-
-    if (dt >= 1 || !this.lastCameraPosition) {
-      this.camera.position.copy(desired);
-    } else {
-      this.camera.position.lerp(
-        desired,
-        Math.min(1, Math.max(0, dt) * 7)
-      );
-    }
-
-    this.lastCameraPosition = this.camera.position.clone();
-    this.camera.lookAt(p.x, p.y + 1, p.z);
-  };
-
-  console.log("Little World GTA camera controls V2 ready ❤️");
+  // Camera position PlayerCharacters.js ke paas rahegi.
+  console.log("Little World CameraControls V3 ready ❤️");
 })();
-                          
