@@ -824,3 +824,219 @@
         p.y + 1.6,
         p.z
       );
+
+    },
+
+    updateMap() {
+      if (!this.mapContext || !this.selected) return;
+
+      const ctx = this.mapContext;
+      const canvas = this.mapCanvas;
+      const w = canvas.width;
+      const h = canvas.height;
+      const scale = 0.42;
+      const p = this.selected.object.position;
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#172a25";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.translate(w / 2 - p.x * scale, h / 2 - p.z * scale);
+
+      ctx.strokeStyle = "#59636a";
+      ctx.lineWidth = 9;
+
+      for (let n = -300; n <= 300; n += 60) {
+        ctx.beginPath();
+        ctx.moveTo(n * scale, -300 * scale);
+        ctx.lineTo(n * scale, 300 * scale);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-300 * scale, n * scale);
+        ctx.lineTo(300 * scale, n * scale);
+        ctx.stroke();
+      }
+
+      this.places.forEach(place => {
+        ctx.fillStyle = "#e6bd65";
+        ctx.fillRect(
+          place.x * scale - 4,
+          place.z * scale - 4,
+          8,
+          8
+        );
+      });
+
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(-this.cameraYaw);
+
+      ctx.fillStyle = "#35d8ff";
+      ctx.beginPath();
+      ctx.moveTo(0, -12);
+      ctx.lineTo(-8, 9);
+      ctx.lineTo(0, 5);
+      ctx.lineTo(8, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      let nearest = null;
+      let nearestDistance = Infinity;
+
+      this.places.forEach(place => {
+        const dx = place.x - p.x;
+        const dz = place.z - p.z;
+        const distance = Math.sqrt(dx * dx + dz * dz);
+
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearest = place;
+        }
+      });
+
+      if (nearest && this.locationLabel) {
+        this.locationLabel.textContent =
+          nearest.name + " • " +
+          Math.round(nearestDistance) + "m";
+      }
+    },
+
+    isMovementBlocked(dx, dz) {
+      if (!this.scene) return false;
+
+      const origin = this.selected.object.position.clone();
+      origin.y += 0.9;
+
+      const direction = new T.Vector3(dx, 0, dz);
+
+      if (direction.lengthSq() < 0.0001) return false;
+
+      direction.normalize();
+
+      this.collisionRaycaster.set(origin, direction);
+      this.collisionRaycaster.far = 1.15;
+
+      const hits = this.collisionRaycaster.intersectObjects(
+        this.scene.children,
+        true
+      );
+
+      return hits.some(hit => {
+        const obj = hit.object;
+
+        if (!obj.visible) return false;
+        if (obj === this.selected.object) return false;
+
+        let parent = obj;
+        while (parent) {
+          if (parent === this.selected.object) return false;
+          parent = parent.parent;
+        }
+
+        return hit.distance < 1.05 &&
+          hit.point.y > 0.15;
+      });
+    },
+
+    updatePlayerCharacters(delta, camera) {
+      if (!this.ready || !this.selected) return;
+
+      this.camera = camera || this.camera;
+
+      const dt = Math.min(Math.max(delta || 0, 0), 0.05);
+      if (!dt) return;
+
+      const character = this.selected;
+      const obj = character.object;
+
+      const forward = new T.Vector3(
+        -Math.sin(this.cameraYaw),
+        0,
+        -Math.cos(this.cameraYaw)
+      );
+
+      const right = new T.Vector3(
+        Math.cos(this.cameraYaw),
+        0,
+        -Math.sin(this.cameraYaw)
+      );
+
+      const move = new T.Vector3()
+        .addScaledVector(right, this.moveX)
+        .addScaledVector(forward, -this.moveZ);
+
+      const moving = move.lengthSq() > 0.01;
+      const running = moving && this.sprint;
+
+      if (moving) {
+        move.normalize();
+
+        const speed = running ? 6.2 : 3.5;
+        const stepX = move.x * speed * dt;
+        const stepZ = move.z * speed * dt;
+
+        if (!this.isMovementBlocked(stepX, 0)) {
+          obj.position.x += stepX;
+        }
+
+        if (!this.isMovementBlocked(0, stepZ)) {
+          obj.position.z += stepZ;
+        }
+
+        const targetYaw = Math.atan2(move.x, move.z);
+        let difference = targetYaw - obj.rotation.y;
+
+        while (difference > Math.PI) difference -= Math.PI * 2;
+        while (difference < -Math.PI) difference += Math.PI * 2;
+
+        obj.rotation.y += difference * Math.min(1, dt * 10);
+      }
+
+      if (!this.onGround) {
+        this.jumpVelocity -= 12 * dt;
+        obj.position.y += this.jumpVelocity * dt;
+
+        if (obj.position.y <= 0) {
+          obj.position.y = 0;
+          this.jumpVelocity = 0;
+          this.onGround = true;
+        }
+      }
+
+      this.proceduralWalk(character, dt, moving, running);
+      this.changeAnimation(character, running ? "run" : moving ? "walk" : "idle");
+
+      this.mixers.forEach(mixer => mixer.update(dt));
+
+      this.updateCamera(dt);
+
+      this.mapUpdateTimer += dt;
+      if (this.mapUpdateTimer >= 0.2) {
+        this.mapUpdateTimer = 0;
+        this.updateMap();
+      }
+    }
+  };
+
+  api.playerCharacters = P;
+
+  api.addPlayerCharacters = function (scene) {
+    return P.addPlayerCharacters(scene);
+  };
+
+  api.updatePlayerCharacters = function (delta, camera) {
+    return P.updatePlayerCharacters(delta, camera);
+  };
+
+  api.showPlayerSelection = function () {
+    return P.showSelection();
+  };
+
+  console.log("Little World PlayerCharacters V13 ready ❤️");
+
+})();
