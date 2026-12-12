@@ -212,17 +212,17 @@ body.lw-game-started #lwControls {
 }
 </style>
 
+<!-- THREE.JS ENGINE: load only once -->
 <script src="./three.min.js?v=128"></script>
- <script src="./three.min.js?v=128"></script>
+
+<!-- GLB MODEL LOADER -->
 <script src="./GLTFLoader.js?v=1"></script>
+
+<!-- FBX SUPPORT -->
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/curves/NURBSUtils.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
-<script src="./Roads.js?v=6"></script>
-<script src="./Buildings.js?v=15"></script>
-<script src="./Sky.js?v=15"></script>
-<script src="./Ground.js?v=11"></script>
-<script src="./CityObjects.js?v=18"></script>
-<script src="./People.js?v=22"></script>
+
+<!-- CITY MODULES: load only once -->
 <script src="./Roads.js?v=6"></script>
 <script src="./Buildings.js?v=15"></script>
 <script src="./Sky.js?v=15"></script>
@@ -231,11 +231,11 @@ body.lw-game-started #lwControls {
 <script src="./People.js?v=22"></script>
 
 <!-- PLAYER AND CAMERA -->
-<script src="./PlayerCharacters.js?v=16"></script>
+<script src="./PlayerCharacters.js?v=20"></script>
 <script src="./CameraControls.js?v=3"></script>
-
 <script src="./CityMap.js?v=1"></script>
 <script src="./World.js?v=7"></script>
+
 </head>
 
 <body>
@@ -288,6 +288,11 @@ body.lw-game-started #lwControls {
     return;
   }
 
+  if (!window.THREE.GLTFLoader) {
+    showError("GLTFLoader load nahi hua. GLTFLoader.js check karein.");
+    return;
+  }
+
   const T = window.THREE;
 
   try {
@@ -335,21 +340,13 @@ body.lw-game-started #lwControls {
     return;
   }
 
-  /* LITTLE WORLD SCREEN RESIZE FIX */
   function resizeGame() {
     if (!camera || !renderer || !game) return;
 
     const rect = game.getBoundingClientRect();
 
-    const width = Math.max(
-      1,
-      Math.round(rect.width)
-    );
-
-    const height = Math.max(
-      1,
-      Math.round(rect.height)
-    );
+    const width = Math.max(1, Math.round(rect.width));
+    const height = Math.max(1, Math.round(rect.height));
 
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
@@ -357,9 +354,7 @@ body.lw-game-started #lwControls {
     renderer.setSize(width, height, false);
   }
 
-  window.addEventListener("resize", function () {
-    resizeGame();
-  });
+  window.addEventListener("resize", resizeGame);
 
   window.addEventListener("orientationchange", function () {
     setTimeout(resizeGame, 300);
@@ -421,7 +416,7 @@ body.lw-game-started #lwControls {
         clearInterval(check);
 
         showError(
-          "Main characters 35 seconds mein load nahi huay. Model files aur internet connection check karein."
+          "Main characters load nahi huay. PlayerCharacters.js aur GLB model files check karein."
         );
       }
     }, 35000);
@@ -448,10 +443,11 @@ body.lw-game-started #lwControls {
       }
 
       if (typeof api.addPlayerCharacters === "function") {
-        // Camera bhi player system ko shuru se milta hai.
         api.addPlayerCharacters(scene, camera);
       } else {
-        throw new Error("PlayerCharacters.js load nahi hui.");
+        throw new Error(
+          "PlayerCharacters.js register nahi hui. Script load ya JavaScript error check karein."
+        );
       }
 
       if (result && typeof result.then === "function") {
@@ -524,7 +520,6 @@ body.lw-game-started #lwControls {
 
     resizeGame();
 
-    /* Fullscreen aur landscape ke baad canvas dobara set karo */
     requestAnimationFrame(function () {
       resizeGame();
       setTimeout(resizeGame, 300);
