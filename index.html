@@ -222,7 +222,7 @@ body.lw-game-started #lwControls {
 <script src="./People.js?v=22"></script>
 
 <!-- PLAYER AND CAMERA -->
-<script src="./PlayerCharacters.js?v=15"></script>
+<script src="./PlayerCharacters.js?v=16"></script>
 <script src="./CameraControls.js?v=3"></script>
 
 <script src="./CityMap.js?v=1"></script>
@@ -439,7 +439,8 @@ body.lw-game-started #lwControls {
       }
 
       if (typeof api.addPlayerCharacters === "function") {
-        api.addPlayerCharacters(scene);
+        // Camera bhi player system ko shuru se milta hai.
+        api.addPlayerCharacters(scene, camera);
       } else {
         throw new Error("PlayerCharacters.js load nahi hui.");
       }
