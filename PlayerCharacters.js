@@ -1,6 +1,7 @@
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V17
+
+/* LITTLE WORLD ❤️ PLAYER CHARACTERS V18
    Original male FBX + female GLB
-   Ground alignment and animation support.
+   Existing controls and UI preserved.
 */
 (function () {
   "use strict";
@@ -123,8 +124,6 @@
         throw new Error(model.name + " model mein mesh nahi mila.");
       }
 
-      // GLB model ki purani orientation setting.
-      // FBX ko extra rotation nahi deni.
       if (model.format !== "fbx") {
         root.rotation.set(-Math.PI / 2, 0, 0);
       }
@@ -306,7 +305,7 @@
             new CustomEvent("lw-players-ready")
           );
 
-          console.log("Little World PlayerCharacters V17 ready ❤️");
+          console.log("Little World PlayerCharacters V18 ready ❤️");
         } catch (error) {
           this.error = error.message || String(error);
           console.error("Player loading error:", error);
@@ -832,132 +831,133 @@
 
       if (nearest && this.locationLabel) {
         this.locationLabel.textContent =
-          nearest.name + " • "if (nearest && this.locationLabel) {
-  this.locationLabel.textContent =
-
-      if (nearest && this.locationLabel) {
-        this.locationLabel.textContent =
           nearest.name + " • " + Math.round(nearestDistance) + "m";
       }
     },
-         
-isMovementBlocked(dx, dz) {
-  if (!this.scene || !this.selected) return false;
 
-  const origin = this.selected.object.position.clone();
-  origin.y += 0.9;
+    isMovementBlocked(dx, dz) {
+      if (
+      if (!this.scene || !this.selected) return false;
 
-  const direction = new T.Vector3(dx, 0, dz);
-  if (direction.lengthSq() < 0.0001) return false;
+      const origin = this.selected.object.position.clone();
+      origin.y += 0.9;
 
-  direction.normalize();
-  this.collisionRaycaster.set(origin, direction);
-  this.collisionRaycaster.far = 1.15;
+      const direction = new T.Vector3(dx, 0, dz);
+      if (direction.lengthSq() < 0.0001) return false;
 
-  const hits = this.collisionRaycaster.intersectObjects(
-    this.scene.children, true
-  );
+      direction.normalize();
+      this.collisionRaycaster.set(origin, direction);
+      this.collisionRaycaster.far = 1.15;
 
-  return hits.some(hit => {
-    if (!hit.object.visible) return false;
+      const hits = this.collisionRaycaster.intersectObjects(
+        this.scene.children, true
+      );
 
-    let parent = hit.object;
-    while (parent) {
-      if (parent === this.selected.object) return false;
-      parent = parent.parent;
+      return hits.some(hit => {
+        if (!hit.object.visible) return false;
+
+        let parent = hit.object;
+        while (parent) {
+          if (parent === this.selected.object) return false;
+          parent = parent.parent;
+        }
+
+        return hit.distance < 1.05 && hit.point.y > 0.15;
+      });
+    },
+
+    updatePlayerCharacters(delta, camera) {
+      if (!this.ready || !this.selected) return;
+
+      this.camera = camera || this.camera;
+
+      const dt = Math.min(Math.max(delta || 0, 0), 0.05);
+      if (!dt) return;
+
+      const character = this.selected;
+      const obj = character.object;
+
+      const forward = new T.Vector3(
+        -Math.sin(this.cameraYaw), 0, -Math.cos(this.cameraYaw)
+      );
+
+      const right = new T.Vector3(
+        Math.cos(this.cameraYaw), 0, -Math.sin(this.cameraYaw)
+      );
+
+      const move = new T.Vector3()
+        .addScaledVector(right, this.moveX)
+        .addScaledVector(forward, -this.moveZ);
+
+      const moving = move.lengthSq() > 0.01;
+      const running = moving && this.sprint;
+
+      if (moving) {
+        move.normalize();
+
+        const speed = running ? 6.2 : 3.5;
+        const stepX = move.x * speed * dt;
+        const stepZ = move.z * speed * dt;
+
+        if (!this.isMovementBlocked(stepX, 0)) {
+          obj.position.x += stepX;
+        }
+
+        if (!this.isMovementBlocked(0, stepZ)) {
+          obj.position.z += stepZ;
+        }
+
+        const targetYaw = Math.atan2(move.x, move.z);
+        let difference = targetYaw - obj.rotation.y;
+
+        while (difference > Math.PI) difference -= Math.PI * 2;
+        while (difference < -Math.PI) difference += Math.PI * 2;
+
+        obj.rotation.y += difference * Math.min(1, dt * 10);
+      }
+
+      if (!this.onGround) {
+        this.jumpVelocity -= 12 * dt;
+        obj.position.y += this.jumpVelocity * dt;
+
+        if (obj.position.y <= character.groundY) {
+          obj.position.y = character.groundY;
+          this.jumpVelocity = 0;
+          this.onGround = true;
+        }
+      }
+
+      this.proceduralWalk(character, dt, moving, running);
+
+      this.changeAnimation(
+        character,
+        running ? "run" : moving ? "walk" : "idle"
+      );
+
+      this.mixers.forEach(mixer => mixer.update(dt));
+
+      this.updateCamera();
+
+      this.mapUpdateTimer += dt;
+      if (this.mapUpdateTimer >= 0.2) {
+        this.mapUpdateTimer = 0;
+        this.updateMap();
+      }
     }
+  };
 
-    return hit.distance < 1.05 && hit.point.y > 0.15;
-  });
-},
+  api.playerCharacters = P;
 
-updatePlayerCharacters(delta, camera) {
-  if (!this.ready || !this.selected) return;
+  api.addPlayerCharacters = function (scene, camera) {
+    return P.addPlayerCharacters(scene, camera);
+  };
 
-  this.camera = camera || this.camera;
+  api.updatePlayerCharacters = function (delta, camera) {
+    return P.updatePlayerCharacters(delta, camera);
+  };
 
-  const dt = Math.min(Math.max(delta || 0, 0), 0.05);
-  if (!dt) return;
+  api.showPlayerSelection = function () {
+    return P.showSelection();
+  };
 
-  const character = this.selected;
-  const obj = character.object;
-
-  const forward = new T.Vector3(
-    -Math.sin(this.cameraYaw), 0, -Math.cos(this.cameraYaw)
-  );
-
-  const right = new T.Vector3(
-    Math.cos(this.cameraYaw), 0, -Math.sin(this.cameraYaw)
-  );
-
-  const move = new T.Vector3()
-    .addScaledVector(right, this.moveX)
-    .addScaledVector(forward, -this.moveZ);
-
-  const moving = move.lengthSq() > 0.01;
-  const running = moving && this.sprint;
-
-  if (moving) {
-    move.normalize();
-
-    const speed = running ? 6.2 : 3.5;
-    const stepX = move.x * speed * dt;
-    const stepZ = move.z * speed * dt;
-
-    if (!this.isMovementBlocked(stepX, 0)) obj.position.x += stepX;
-    if (!this.isMovementBlocked(0, stepZ)) obj.position.z += stepZ;
-
-    const targetYaw = Math.atan2(move.x, move.z);
-    let difference = targetYaw - obj.rotation.y;
-
-    while (difference > Math.PI) difference -= Math.PI * 2;
-    while (difference < -Math.PI) difference += Math.PI * 2;
-
-    obj.rotation.y += difference * Math.min(1, dt * 10);
-  }
-
-  if (!this.onGround) {
-    this.jumpVelocity -= 12 * dt;
-    obj.position.y += this.jumpVelocity * dt;
-
-    if (obj.position.y <= character.groundY) {
-      obj.position.y = character.groundY;
-      this.jumpVelocity = 0;
-      this.onGround = true;
-    }
-  }
-
-  this.proceduralWalk(character, dt, moving, running);
-
-  this.changeAnimation(
-    character,
-    running ? "run" : moving ? "walk" : "idle"
-  );
-
-  this.mixers.forEach(mixer => mixer.update(dt));
-
-  this.updateCamera();
-
-  this.mapUpdateTimer += dt;
-  if (this.mapUpdateTimer >= 0.2) {
-    this.mapUpdateTimer = 0;
-    this.updateMap();
-  }
-}
-};
-
-api.playerCharacters = P;
-
-api.addPlayerCharacters = function (scene, camera) {
-  return P.addPlayerCharacters(scene, camera);
-};
-
-api.updatePlayerCharacters = function (delta, camera) {
-  return P.updatePlayerCharacters(delta, camera);
-};
-
-api.showPlayerSelection = function () {
-  return P.showSelection();
-};
-
-})(); 
+})();
