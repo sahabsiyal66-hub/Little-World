@@ -828,10 +828,10 @@
       }
     },
 
-    isMovementBlocked(dx, dz) {
-            if (!this.scene || !this.selected) return false;
+        isMovementBlocked(dx, dz) {
+      if (!this.scene || !this.selected) return false;
 
-      const player = this.players[this.selected];
+      const player = this.selected.object;
       if (!player) return false;
 
       const nextX = player.position.x + dx;
@@ -842,8 +842,19 @@
       }
 
       return false;
-      };
+    }
+  };
 
-  window.PlayerCharacters = PlayerCharacters;
+  api.playerCharacters = P;
+
+  api.addPlayerCharacters = function(scene, camera) {
+    return P.addPlayerCharacters(scene, camera);
+  };
+
+  api.showPlayerSelection = function() {
+    P.showSelection();
+  };
+
+  window.PlayerCharacters = P;
 
 })();
