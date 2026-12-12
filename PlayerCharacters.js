@@ -842,4 +842,8 @@
       }
 
       return false;
-    },
+      };
+
+  window.PlayerCharacters = PlayerCharacters;
+
+})();
