@@ -124,10 +124,8 @@
         throw new Error(model.name + " model mein mesh nahi mila.");
       }
 
-      if (model.format !== "fbx") {
-        root.rotation.set(-Math.PI / 2, 0, 0);
-      }
-
+      // FBX aur glTF aam tor par Three.js mein Y-up hote hain.
+      root.rotation.set(0, 0, 0);
       root.updateMatrixWorld(true);
 
       let bounds = new T.Box3().setFromObject(root);
@@ -836,8 +834,7 @@
     },
 
     isMovementBlocked(dx, dz) {
-      if (
-      if (!this.scene || !this.selected) return false;
+          if (!this.scene || !this.selected) return false;
 
       const origin = this.selected.object.position.clone();
       origin.y += 0.9;
