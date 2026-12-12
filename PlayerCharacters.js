@@ -1,7 +1,8 @@
 
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V18
-   Original male FBX + female GLB
-   Existing controls and UI preserved.
+/* LITTLE WORLD ❤️ PLAYER CHARACTERS V19
+   Male: little-world-male.glb
+   Female: little-world-female.glb
+   Parallel loading - Three.js r128
 */
 (function () {
   "use strict";
@@ -9,8 +10,8 @@
   const T = window.THREE;
   const api = window.LittleWorld = window.LittleWorld || {};
 
-  if (!T || !T.GLTFLoader || !T.FBXLoader) {
-    console.error("Three.js, GLTFLoader ya FBXLoader load nahi hua.");
+  if (!T || !T.GLTFLoader) {
+    console.error("Three.js ya GLTFLoader load nahi hua.");
     return;
   }
 
@@ -53,15 +54,13 @@
     models: [
       {
         name: "male",
-        url: "./Athletic_man.fbx",
-        format: "fbx",
+        url: "./little-world-male.glb",
         height: 1.72,
         x: -1.15
       },
       {
         name: "female",
         url: "./little-world-female.glb",
-        format: "gltf",
         height: 1.62,
         x: 1.15
       }
@@ -69,32 +68,27 @@
 
     loadModel(model) {
       return new Promise((resolve, reject) => {
-        const onError = error => {
-          console.error(model.name + " model error:", error);
-          reject(new Error(model.name + " model load nahi hua."));
-        };
+        const loader = new T.GLTFLoader();
 
-        if (model.format === "fbx") {
-          new T.FBXLoader().load(
-            model.url,
-            root => resolve({
-              root: root,
-              animations: root.animations || []
-            }),
-            undefined,
-            onError
-          );
-        } else {
-          new T.GLTFLoader().load(
-            model.url,
-            result => resolve({
+        loader.load(
+          model.url,
+          result => {
+            if (!result || !result.scene) {
+              reject(new Error(model.name + " model empty hai."));
+              return;
+            }
+
+            resolve({
               root: result.scene,
               animations: result.animations || []
-            }),
-            undefined,
-            onError
-          );
-        }
+            });
+          },
+          undefined,
+          error => {
+            console.error(model.name + " model load error:", error);
+            reject(new Error(model.name + " GLB file load nahi hui."));
+          }
+        );
       });
     },
 
@@ -110,21 +104,23 @@
         obj.frustumCulled = true;
 
         if (obj.material) {
-          const mats = Array.isArray(obj.material)
+          const materials = Array.isArray(obj.material)
             ? obj.material
             : [obj.material];
 
-          mats.forEach(m => {
-            if (m) m.side = T.FrontSide;
+          materials.forEach(material => {
+            if (material) {
+              material.side = T.FrontSide;
+              material.needsUpdate = true;
+            }
           });
         }
       });
 
       if (!meshCount) {
-        throw new Error(model.name + " model mein mesh nahi mila.");
+        throw new Error(model.name + " model mein 3D mesh nahi mila.");
       }
 
-      // FBX aur glTF aam tor par Three.js mein Y-up hote hain.
       root.rotation.set(0, 0, 0);
       root.updateMatrixWorld(true);
 
@@ -135,10 +131,11 @@
       bounds.getSize(size);
 
       if (!isFinite(size.y) || size.y < 0.1) {
-        throw new Error("Model ki height invalid hai.");
+        throw new Error(model.name + " model ki height invalid hai.");
       }
 
-      root.scale.setScalar(model.height / size.y);
+      const scale = model.height / size.y;
+      root.scale.multiplyScalar(scale);
       root.updateMatrixWorld(true);
 
       bounds = new T.Box3().setFromObject(root);
@@ -147,8 +144,8 @@
       root.position.x -= center.x;
       root.position.z -= center.z;
       root.position.y -= bounds.min.y;
-      root.updateMatrixWorld(true);
 
+      root.updateMatrixWorld(true);
       return root;
     },
 
@@ -157,13 +154,12 @@
         mixer: null,
         actions: {},
         activeAction: null,
-        procedural: true,
-        limbs: []
+        procedural: true
       };
     },
 
     setupAnimations(root, clips) {
-      const rig = this.makeRig(root);
+      const rig = this.makeRig();
 
       if (!clips || !clips.length) return rig;
 
@@ -179,7 +175,7 @@
         /(idle|stand|standing|breath)/i.test(c.name || "")
       );
 
-      if (!walk && !run) return rig;
+      if (!walk && !run && !idle) return rig;
 
       rig.mixer = new T.AnimationMixer(root);
       rig.procedural = false;
@@ -196,6 +192,9 @@
         rig.actions.idle = rig.mixer.clipAction(idle);
         rig.actions.idle.play();
         rig.activeAction = rig.actions.idle;
+      } else if (walk) {
+        rig.actions.walk.play();
+        rig.activeAction = rig.actions.walk;
       }
 
       return rig;
@@ -213,7 +212,7 @@
       }
 
       if (!next && type === "idle") {
-        next = rig.actions.idle;
+        next = rig.actions.idle || rig.actions.walk;
       }
 
       if (!next || next === rig.activeAction) return;
@@ -230,7 +229,7 @@
     },
 
     proceduralWalk(character, dt, moving, running) {
-      if (!this.onGround) return;
+      if (!character.rig.procedural || !this.onGround) return;
 
       if (moving) {
         this.walkTime += dt * (running ? 11 : 7.5);
@@ -248,7 +247,7 @@
       const loaded = await this.loadModel(model);
       const root = this.prepare(loaded.root, model);
 
-      root.position.x = model.x;
+      root.position.x += model.x;
       root.position.z = 0;
       root.visible = true;
 
@@ -286,37 +285,35 @@
       this.characters = [];
       this.mixers = [];
 
-      (async () => {
-        try {
-          for (const model of this.models) {
-            await this.loadOne(model);
-          }
-
-          if (this.characters.length !== 2) {
-            throw new Error("Dono main characters load nahi hue.");
-          }
-
-          this.ready = true;
-          this.buildUI();
-
-          window.dispatchEvent(
-            new CustomEvent("lw-players-ready")
-          );
-
-          console.log("Little World PlayerCharacters V18 ready ❤️");
-        } catch (error) {
-          this.error = error.message || String(error);
-          console.error("Player loading error:", error);
-
-          window.dispatchEvent(
-            new CustomEvent("lw-players-error", {
-              detail: this.error
-            })
-          );
-        } finally {
-          this.loading = false;
+      Promise.all(
+        this.models.map(model => this.loadOne(model))
+      ).then(() => {
+        if (this.characters.length !== 2) {
+          throw new Error("Dono main characters load nahi hue.");
         }
-      })();
+
+        this.ready = true;
+        this.loading = false;
+        this.buildUI();
+
+        window.dispatchEvent(
+          new CustomEvent("lw-players-ready")
+        );
+
+        console.log("Little World PlayerCharacters V19 ready ❤️");
+
+      }).catch(error => {
+        this.error = error.message || String(error);
+        this.loading = false;
+
+        console.error("Player loading error:", error);
+
+        window.dispatchEvent(
+          new CustomEvent("lw-players-error", {
+            detail: this.error
+          })
+        );
+      });
 
       return true;
     },
@@ -549,7 +546,6 @@
 
       const select = document.createElement("div");
       select.id = "lwSelect";
-
       select.innerHTML = `
         <div>APNA CHARACTER SELECT KAREIN</div>
         <div style="display:flex;gap:10px;justify-content:center">
@@ -562,7 +558,6 @@
 
       const controls = document.createElement("div");
       controls.id = "lwControls";
-
       controls.innerHTML = `
         <div id="lwMapBox">
           <div id="lwMapTitle">LITTLE WORLD MAP</div>
@@ -834,127 +829,17 @@
     },
 
     isMovementBlocked(dx, dz) {
-          if (!this.scene || !this.selected) return false;
+            if (!this.scene || !this.selected) return false;
 
-      const origin = this.selected.object.position.clone();
-      origin.y += 0.9;
+      const player = this.players[this.selected];
+      if (!player) return false;
 
-      const direction = new T.Vector3(dx, 0, dz);
-      if (direction.lengthSq() < 0.0001) return false;
+      const nextX = player.position.x + dx;
+      const nextZ = player.position.z + dz;
 
-      direction.normalize();
-      this.collisionRaycaster.set(origin, direction);
-      this.collisionRaycaster.far = 1.15;
+      if (typeof this.collisionCheck === "function") {
+        return this.collisionCheck(nextX, nextZ);
+      }
 
-      const hits = this.collisionRaycaster.intersectObjects(
-        this.scene.children, true
-      );
-
-      return hits.some(hit => {
-        if (!hit.object.visible) return false;
-
-        let parent = hit.object;
-        while (parent) {
-          if (parent === this.selected.object) return false;
-          parent = parent.parent;
-        }
-
-        return hit.distance < 1.05 && hit.point.y > 0.15;
-      });
+      return false;
     },
-
-    updatePlayerCharacters(delta, camera) {
-      if (!this.ready || !this.selected) return;
-
-      this.camera = camera || this.camera;
-
-      const dt = Math.min(Math.max(delta || 0, 0), 0.05);
-      if (!dt) return;
-
-      const character = this.selected;
-      const obj = character.object;
-
-      const forward = new T.Vector3(
-        -Math.sin(this.cameraYaw), 0, -Math.cos(this.cameraYaw)
-      );
-
-      const right = new T.Vector3(
-        Math.cos(this.cameraYaw), 0, -Math.sin(this.cameraYaw)
-      );
-
-      const move = new T.Vector3()
-        .addScaledVector(right, this.moveX)
-        .addScaledVector(forward, -this.moveZ);
-
-      const moving = move.lengthSq() > 0.01;
-      const running = moving && this.sprint;
-
-      if (moving) {
-        move.normalize();
-
-        const speed = running ? 6.2 : 3.5;
-        const stepX = move.x * speed * dt;
-        const stepZ = move.z * speed * dt;
-
-        if (!this.isMovementBlocked(stepX, 0)) {
-          obj.position.x += stepX;
-        }
-
-        if (!this.isMovementBlocked(0, stepZ)) {
-          obj.position.z += stepZ;
-        }
-
-        const targetYaw = Math.atan2(move.x, move.z);
-        let difference = targetYaw - obj.rotation.y;
-
-        while (difference > Math.PI) difference -= Math.PI * 2;
-        while (difference < -Math.PI) difference += Math.PI * 2;
-
-        obj.rotation.y += difference * Math.min(1, dt * 10);
-      }
-
-      if (!this.onGround) {
-        this.jumpVelocity -= 12 * dt;
-        obj.position.y += this.jumpVelocity * dt;
-
-        if (obj.position.y <= character.groundY) {
-          obj.position.y = character.groundY;
-          this.jumpVelocity = 0;
-          this.onGround = true;
-        }
-      }
-
-      this.proceduralWalk(character, dt, moving, running);
-
-      this.changeAnimation(
-        character,
-        running ? "run" : moving ? "walk" : "idle"
-      );
-
-      this.mixers.forEach(mixer => mixer.update(dt));
-
-      this.updateCamera();
-
-      this.mapUpdateTimer += dt;
-      if (this.mapUpdateTimer >= 0.2) {
-        this.mapUpdateTimer = 0;
-        this.updateMap();
-      }
-    }
-  };
-
-  api.playerCharacters = P;
-
-  api.addPlayerCharacters = function (scene, camera) {
-    return P.addPlayerCharacters(scene, camera);
-  };
-
-  api.updatePlayerCharacters = function (delta, camera) {
-    return P.updatePlayerCharacters(delta, camera);
-  };
-
-  api.showPlayerSelection = function () {
-    return P.showSelection();
-  };
-
-})();
