@@ -1,6 +1,6 @@
 
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V15
-   Ground position fix, safe GLB loading, mobile controls.
+/* LITTLE WORLD ❤️ PLAYER CHARACTERS V16
+   Camera connection, character visibility and ground position fix.
 */
 (function () {
   "use strict";
@@ -118,7 +118,6 @@
       return root;
     },
 
-    // Mesh parts ko zabardasti pivot nahi karte; is se model ki shape safe rehti hai.
     makeRig() {
       return {
         mixer: null,
@@ -186,14 +185,16 @@
       const loaded = await this.loadModel(model);
       const root = this.prepare(loaded.root, model);
 
-      // Ground offset ko reset nahi karna.
       root.position.x = model.x;
       root.position.z = 0;
+      root.visible = true;
 
       const groundY = root.position.y;
       const rig = this.setupAnimations(root, loaded.animations);
 
       this.scene.add(root);
+      root.updateMatrixWorld(true);
+
       if (rig.mixer) this.mixers.push(rig.mixer);
 
       this.characters.push({
@@ -204,11 +205,15 @@
       });
     },
 
-    addPlayerCharacters(scene) {
+    addPlayerCharacters(scene, camera) {
       if (!scene || !scene.isScene) return false;
-      if (this.scene === scene && (this.loading || this.ready)) return true;
+      if (this.scene === scene && (this.loading || this.ready)) {
+        this.camera = camera || this.camera;
+        return true;
+      }
 
       this.scene = scene;
+      this.camera = camera || this.camera;
       this.loading = true;
       this.ready = false;
       this.error = null;
@@ -228,7 +233,7 @@
           this.ready = true;
           this.buildUI();
           window.dispatchEvent(new CustomEvent("lw-players-ready"));
-          console.log("Little World PlayerCharacters V15 ready ❤️");
+          console.log("Little World PlayerCharacters V16 ready ❤️");
         } catch (error) {
           this.error = error.message || String(error);
           console.error("Player loading error:", error);
@@ -340,6 +345,12 @@
       if (!found) return;
 
       this.selected = found;
+
+      // Selected character ko visible aur ground par rakho.
+      found.object.visible = true;
+      found.object.position.y = found.groundY;
+      found.object.updateMatrixWorld(true);
+
       this.moveX = 0;
       this.moveZ = 0;
       this.jumpVelocity = 0;
@@ -428,6 +439,7 @@
         p.y + 2.8,
         p.z - Math.cos(yaw) * distance
       );
+
       this.camera.lookAt(p.x, p.y + 1.25, p.z);
     },
 
@@ -532,6 +544,7 @@
       if (!this.ready || !this.selected) return;
 
       this.camera = camera || this.camera;
+
       const dt = Math.min(Math.max(delta || 0, 0), 0.05);
       if (!dt) return;
 
@@ -541,6 +554,7 @@
       const forward = new T.Vector3(
         -Math.sin(this.cameraYaw), 0, -Math.cos(this.cameraYaw)
       );
+
       const right = new T.Vector3(
         Math.cos(this.cameraYaw), 0, -Math.sin(this.cameraYaw)
       );
@@ -597,9 +611,6 @@
   };
 
   api.playerCharacters = P;
-  api.addPlayerCharacters = scene => P.addPlayerCharacters(scene);
-  api.updatePlayerCharacters = (delta, camera) => P.updatePlayerCharacters(delta, camera);
-  api.showPlayerSelection = () => P.showSelection();
 
-  console.log("Little World PlayerCharacters V15 ready ❤️");
-})();
+  // Camera bhi player system ko shuru se milta hai.
+  api.addPlayerCharacters(scene, camera);
