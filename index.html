@@ -27,12 +27,14 @@ html, body, #game {
 #game {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 canvas {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 100% !important;
+  height: 100% !important;
 }
 
 #loading {
@@ -324,11 +326,21 @@ body.lw-game-started #lwControls {
     return;
   }
 
+  /* LITTLE WORLD SCREEN RESIZE FIX */
   function resizeGame() {
-    if (!camera || !renderer) return;
+    if (!camera || !renderer || !game) return;
 
-    const width = Math.max(1, game.clientWidth || window.innerWidth);
-    const height = Math.max(1, game.clientHeight || window.innerHeight);
+    const rect = game.getBoundingClientRect();
+
+    const width = Math.max(
+      1,
+      Math.round(rect.width)
+    );
+
+    const height = Math.max(
+      1,
+      Math.round(rect.height)
+    );
 
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
@@ -336,9 +348,16 @@ body.lw-game-started #lwControls {
     renderer.setSize(width, height, false);
   }
 
-  window.addEventListener("resize", resizeGame);
+  window.addEventListener("resize", function () {
+    resizeGame();
+  });
+
   window.addEventListener("orientationchange", function () {
-    setTimeout(resizeGame, 250);
+    setTimeout(resizeGame, 300);
+  });
+
+  window.addEventListener("fullscreenchange", function () {
+    setTimeout(resizeGame, 300);
   });
 
   function worldLoaded() {
@@ -494,6 +513,12 @@ body.lw-game-started #lwControls {
     loading.style.display = "none";
 
     resizeGame();
+
+    /* Fullscreen aur landscape ke baad canvas dobara set karo */
+    requestAnimationFrame(function () {
+      resizeGame();
+      setTimeout(resizeGame, 300);
+    });
 
     if (typeof api.showPlayerSelection === "function") {
       api.showPlayerSelection();
