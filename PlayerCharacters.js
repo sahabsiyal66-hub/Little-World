@@ -610,7 +610,19 @@
     }
   };
 
+    // LITTLE WORLD PLAYER SYSTEM REGISTRATION
   api.playerCharacters = P;
 
-  // Camera bhi player system ko shuru se milta hai.
-  api.addPlayerCharacters(scene, camera);
+  api.addPlayerCharacters = function (scene, camera) {
+    return P.addPlayerCharacters(scene, camera);
+  };
+
+  api.updatePlayerCharacters = function (delta, camera) {
+    return P.updatePlayerCharacters(delta, camera);
+  };
+
+  api.showPlayerSelection = function () {
+    return P.showSelection();
+  };
+
+})();
