@@ -834,10 +834,13 @@
         this.locationLabel.textContent =
           nearest.name + " • "if (nearest && this.locationLabel) {
   this.locationLabel.textContent =
-    nearest.name + " • " + Math.round(nearestDistance) + "m";
-}
-},
 
+      if (nearest && this.locationLabel) {
+        this.locationLabel.textContent =
+          nearest.name + " • " + Math.round(nearestDistance) + "m";
+      }
+    },
+         
 isMovementBlocked(dx, dz) {
   if (!this.scene || !this.selected) return false;
 
