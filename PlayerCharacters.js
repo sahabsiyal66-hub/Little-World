@@ -1,8 +1,8 @@
 
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V19
-   Male: little-world-male.glb
-   Female: little-world-female.glb
-   Parallel loading - Three.js r128
+/* LITTLE WORLD ❤️ PLAYER CHARACTERS V20
+   Male: LittleWorld_Male.fbx
+   Female: LittleWorld_Female.fbx
+   FBXLoader - Three.js r128
 */
 (function () {
   "use strict";
@@ -10,8 +10,8 @@
   const T = window.THREE;
   const api = window.LittleWorld = window.LittleWorld || {};
 
-  if (!T || !T.GLTFLoader) {
-    console.error("Three.js ya GLTFLoader load nahi hua.");
+  if (!T || !T.FBXLoader) {
+    console.error("Three.js ya FBXLoader load nahi hua.");
     return;
   }
 
@@ -54,13 +54,13 @@
     models: [
       {
         name: "male",
-        url: "./little-world-male.glb",
+        url: "./LittleWorld_Male.fbx",
         height: 1.72,
         x: -1.15
       },
       {
         name: "female",
-        url: "./little-world-female.glb",
+        url: "./LittleWorld_Female.fbx",
         height: 1.62,
         x: 1.15
       }
@@ -68,25 +68,32 @@
 
     loadModel(model) {
       return new Promise((resolve, reject) => {
-        const loader = new T.GLTFLoader();
+        if (!T.FBXLoader) {
+          reject(new Error("FBXLoader available nahi hai."));
+          return;
+        }
+
+        const loader = new T.FBXLoader();
 
         loader.load(
           model.url,
-          result => {
-            if (!result || !result.scene) {
-              reject(new Error(model.name + " model empty hai."));
+          object => {
+            if (!object || !object.isObject3D) {
+              reject(new Error(model.name + " FBX model empty hai."));
               return;
             }
 
             resolve({
-              root: result.scene,
-              animations: result.animations || []
+              root: object,
+              animations: object.animations || []
             });
           },
           undefined,
           error => {
-            console.error(model.name + " model load error:", error);
-            reject(new Error(model.name + " GLB file load nahi hui."));
+            console.error(model.name + " FBX load error:", error);
+            reject(new Error(
+              model.name + " FBX file load nahi hui. File ka naam aur GitHub upload check karein."
+            ));
           }
         );
       });
@@ -114,7 +121,6 @@
               material.needsUpdate = true;
             }
           });
-        }
       });
 
       if (!meshCount) {
@@ -300,7 +306,7 @@
           new CustomEvent("lw-players-ready")
         );
 
-        console.log("Little World PlayerCharacters V19 ready ❤️");
+        console.log("Little World PlayerCharacters V20 ready ❤️");
 
       }).catch(error => {
         this.error = error.message || String(error);
@@ -823,25 +829,9 @@
       });
 
       if (nearest && this.locationLabel) {
-        this.locationLabel.textContent =
+         this.locationLabel.textContent =
           nearest.name + " • " + Math.round(nearestDistance) + "m";
       }
-    },
-
-        isMovementBlocked(dx, dz) {
-      if (!this.scene || !this.selected) return false;
-
-      const player = this.selected.object;
-      if (!player) return false;
-
-      const nextX = player.position.x + dx;
-      const nextZ = player.position.z + dz;
-
-      if (typeof this.collisionCheck === "function") {
-        return this.collisionCheck(nextX, nextZ);
-      }
-
-      return false;
     }
   };
 
