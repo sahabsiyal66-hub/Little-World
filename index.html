@@ -1,775 +1,429 @@
 
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V20
-   Upright model correction + movement + camera + mobile controls
-   Three.js r128
-*/
-(function () {
-  "use strict";
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>Little World ❤️</title>
 
-  const T = window.THREE;
-  const api = window.LittleWorld = window.LittleWorld || {};
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body,#game{width:100%;height:100%;overflow:hidden;background:#101820;font-family:Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}
+canvas{display:block;width:100%!important;height:100%!important}
+#loading{position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center;color:white;background:linear-gradient(#152b3b,#071016);text-align:center;padding:25px}
+#loading h1{font-size:34px;margin-bottom:12px;color:#f5d68a}
+#loading p{color:#cbd5dc;font-size:14px;margin-top:8px}
+.loader{width:42px;height:42px;border:4px solid #52616b;border-top-color:#e6bd65;border-radius:50%;animation:spin 1s linear infinite;margin-top:25px}
+@keyframes spin{to{transform:rotate(360deg)}}
+#startButton{margin-top:28px;padding:15px 35px;border:0;border-radius:30px;background:#e6bd65;color:#101820;font-size:17px;font-weight:bold}
+#error{display:none;color:#ffaaaa;margin-top:18px;max-width:300px;line-height:1.5;overflow-wrap:anywhere}
+body:not(.lw-game-started) #lwControls,body:not(.lw-game-started) #lwLook{display:none!important;visibility:hidden!important}
+#lwControls{z-index:90!important}
+#lwSelect{z-index:100001!important}
+#lwHint{max-width:38vw;white-space:normal!important;text-align:center;line-height:1.25;z-index:15!important}
+#lwMapBox,#lwPlaceName{z-index:15!important}
+@media(orientation:portrait){
+#lwMapBox{top:8px!important;left:8px!important;width:108px!important;height:108px!important}
+#lwPlaceName{top:122px!important;left:8px!important;max-width:125px!important;font-size:9px!important}
+#lwHint{top:8px!important;max-width:34vw!important;font-size:9px!important;padding:6px 7px!important}
+#lwSwitch{top:8px!important;right:8px!important;padding:8px 9px!important;font-size:10px!important}
+#lwStick{left:12px!important;bottom:14px!important;width:96px!important;height:96px!important}
+#lwKnob{left:25px!important;top:25px!important;width:42px!important;height:42px!important}
+.lwAction{width:54px!important;height:54px!important;font-size:10px!important}
+#lwSprint{right:74px!important;bottom:14px!important}
+#lwJump{right:12px!important;bottom:78px!important}
+#lwLook{top:130px!important;bottom:145px!important}
+}
+@media(orientation:landscape) and (max-height:420px){
+#lwMapBox{width:112px!important;height:112px!important}
+#lwPlaceName{top:132px!important;max-width:150px!important}
+#lwHint{top:8px!important;font-size:10px!important}
+}
+</style>
 
-  if (!T || !T.GLTFLoader) {
-    console.error("Three.js ya GLTFLoader load nahi hua.");
+<script src="./three.min.js?v=128"></script>
+<script src="./GLTFLoader.js?v=2"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/curves/NURBSUtils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
+
+<script src="./Roads.js?v=6"></script>
+<script src="./Buildings.js?v=15"></script>
+<script src="./Sky.js?v=15"></script>
+<script src="./Ground.js?v=11"></script>
+<script src="./CityObjects.js?v=18"></script>
+<script src="./People.js?v=22"></script>
+
+<script src="./PlayerCharacters.js?v=19"></script>
+<script src="./CameraControls.js?v=3"></script>
+<script src="./CityMap.js?v=1"></script>
+<script src="./World.js?v=5"></script>
+</head>
+
+<body>
+<div id="game"></div>
+
+<div id="loading">
+  <h1>LITTLE WORLD ❤️</h1>
+  <p>Explore • Walk • Run • Drive • Discover</p>
+  <div class="loader" id="loader"></div>
+  <p id="loadingText">3D city load ho rahi hai...</p>
+  <button id="startButton" style="display:none">START GAME ❤️</button>
+  <div id="error"></div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+const loading=document.getElementById("loading");
+const loadingText=document.getElementById("loadingText");
+const errorBox=document.getElementById("error");
+const startButton=document.getElementById("startButton");
+const loaderElement=document.getElementById("loader");
+const game=document.getElementById("game");
+
+let scene,camera,renderer;
+let worldReady=false;
+let started=false;
+let lastFrame=0;
+let mapTimer=0;
+let readyTimer=null;
+const FPS_INTERVAL=1000/30;
+
+function showError(message){
+  errorBox.style.display="block";
+  errorBox.textContent=message;
+  loadingText.textContent="Game load nahi ho saka.";
+  loaderElement.style.display="none";
+  startButton.style.display="none";
+  console.error("LITTLE WORLD ERROR:",message);
+}
+
+if(!window.THREE){
+  showError("Three.js load nahi hua. three.min.js check karein.");
+  return;
+}
+
+if(!window.THREE.GLTFLoader){
+  showError("GLTFLoader load nahi hua. GLTFLoader.js check karein.");
+  return;
+}
+
+const T=window.THREE;
+
+try{
+  scene=new T.Scene();
+  scene.background=new T.Color(0x91b9d2);
+  scene.fog=new T.Fog(0x91b9d2,380,850);
+
+  camera=new T.PerspectiveCamera(
+    62,
+    window.innerWidth/window.innerHeight,
+    0.5,
+    1200
+  );
+
+  camera.position.set(18,13,18);
+  camera.lookAt(0,1,0);
+
+  renderer=new T.WebGLRenderer({
+    antialias:false,
+    alpha:false,
+    powerPreference:"high-performance"
+  });
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));
+  renderer.setSize(window.innerWidth,window.innerHeight);
+  renderer.shadowMap.enabled=false;
+
+  if("outputColorSpace" in renderer && T.SRGBColorSpace){
+    renderer.outputColorSpace=T.SRGBColorSpace;
+  }else if("outputEncoding" in renderer && T.sRGBEncoding){
+    renderer.outputEncoding=T.sRGBEncoding;
+  }
+
+  game.appendChild(renderer.domElement);
+
+}catch(error){
+  showError("3D engine error: "+error.message);
+  return;
+}
+
+function resizeGame(){
+  if(!camera||!renderer||!game)return;
+  const rect=game.getBoundingClientRect();
+  const width=Math.max(1,Math.round(rect.width));
+  const height=Math.max(1,Math.round(rect.height));
+  camera.aspect=width/height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width,height,false);
+}
+
+window.addEventListener("resize",resizeGame);
+window.addEventListener("orientationchange",()=>setTimeout(resizeGame,300));
+window.addEventListener("fullscreenchange",()=>setTimeout(resizeGame,300));
+
+function getPlayers(){
+  const api=window.LittleWorld;
+  return api&&api.playerCharacters?api.playerCharacters:null;
+}
+
+function checkPlayers(){
+  if(!worldReady)return;
+
+  const players=getPlayers();
+
+  if(players&&players.error){
+    showError("Main character error: "+players.error);
     return;
   }
 
-  const P = {
-    scene: null,
-    camera: null,
-    characters: [],
-    mixers: [],
-    selected: null,
-    loading: false,
-    ready: false,
-    error: null,
-
-    moveX: 0,
-    moveZ: 0,
-    sprint: false,
-    jumpVelocity: 0,
-    onGround: true,
-    cameraYaw: 0,
-    walkTime: 0,
-    mapTimer: 0,
-    cameraDragging: false,
-    lastPointerX: 0,
-    uiBuilt: false,
-
-    mapCanvas: null,
-    mapContext: null,
-    locationLabel: null,
-
-    models: [
-      {
-        name: "male",
-        url: "./little-world-male.glb",
-        height: 1.72,
-        x: -1.15
-      },
-      {
-        name: "female",
-        url: "./little-world-female.glb",
-        height: 1.62,
-        x: 1.15
-      }
-    ],
-
-    places: [
-      { name: "SIYAL HOUSE", x: 30, z: 30 },
-      { name: "GRAND CITY MALL", x: -90, z: 30 },
-      { name: "CITY HOSPITAL", x: 90, z: -90 },
-      { name: "CITY SCHOOL", x: -150, z: -90 },
-      { name: "FUEL STATION", x: 150, z: 90 },
-      { name: "D.J DRY FRUITS & NIMKO", x: -30, z: 90 },
-      { name: "CITY PHARMACY", x: 90, z: 30 },
-      { name: "LITTLE CAFE", x: -30, z: -30 },
-      { name: "FASHION HOUSE", x: 150, z: -30 },
-      { name: "TECH WORLD", x: -150, z: 30 }
-    ],
-
-    loadModel(model) {
-      return new Promise((resolve, reject) => {
-        const loader = new T.GLTFLoader();
-
-        loader.load(
-          model.url,
-          gltf => {
-            if (!gltf || !gltf.scene) {
-              reject(new Error(model.name + " model empty hai."));
-              return;
-            }
-
-            resolve({
-              root: gltf.scene,
-              animations: gltf.animations || []
-            });
-          },
-          undefined,
-          error => {
-            console.error("Model loading error:", error);
-            reject(new Error(model.name + " GLB file load nahi hui."));
-          }
-        );
-      });
-    },
-
-    prepare(root, model) {
-      root.rotation.set(0, 0, 0);
-      root.scale.set(1, 1, 1);
-      root.position.set(0, 0, 0);
-      root.updateMatrixWorld(true);
-
-      let meshCount = 0;
-
-      root.traverse(obj => {
-        if (!obj.isMesh) return;
-
-        meshCount++;
-        obj.castShadow = false;
-        obj.receiveShadow = false;
-        obj.frustumCulled = true;
-
-        if (obj.material) {
-          const mats = Array.isArray(obj.material)
-            ? obj.material
-            : [obj.material];
-
-          mats.forEach(mat => {
-            if (mat) {
-              mat.side = T.DoubleSide;
-              mat.needsUpdate = true;
-            }
-          });
-        }
-      });
-
-      if (!meshCount) {
-        throw new Error(model.name + " model mein mesh nahi mila.");
-      }
-
-      let bounds = new T.Box3().setFromObject(root);
-      let size = new T.Vector3();
-
-      bounds.getSize(size);
-
-      // Model ka sab se lamba axis identify karke body upright karo.
-      // Agar Y sab se lamba hai to model pehle se upright hai.
-      if (size.x > size.y && size.x >= size.z) {
-        root.rotation.z = Math.PI / 2;
-      } else if (size.z > size.y && size.z > size.x) {
-        root.rotation.x = -Math.PI / 2;
-      }
-
-      root.updateMatrixWorld(true);
-
-      bounds = new T.Box3().setFromObject(root);
-      bounds.getSize(size);
-
-      if (!isFinite(size.y) || size.y < 0.1) {
-        throw new Error(model.name + " model ki height invalid hai.");
-      }
-
-      const scale = model.height / size.y;
-
-      root.scale.setScalar(scale);
-      root.updateMatrixWorld(true);
-
-      bounds = new T.Box3().setFromObject(root);
-
-      const center = new T.Vector3();
-      bounds.getCenter(center);
-
-      root.position.x -= center.x;
-      root.position.z -= center.z;
-      root.position.y -= bounds.min.y;
-
-      root.updateMatrixWorld(true);
-
-      return root;
-    },
-
-    setupAnimations(root, clips) {
-      const rig = {
-        mixer: null,
-        actions: {},
-        activeAction: null,
-        procedural: true
-      };
-
-      if (!clips || !clips.length) return rig;
-
-      const find = pattern =>
-        clips.find(clip => pattern.test(clip.name || ""));
-
-      const idle = find(/idle|stand|breath/i);
-      const walk = find(/walk|walking|locomotion/i);
-      const run = find(/run|running|sprint/i);
-
-      if (!idle && !walk && !run) return rig;
-
-      rig.mixer = new T.AnimationMixer(root);
-      rig.procedural = false;
-
-      if (idle) rig.actions.idle = rig.mixer.clipAction(idle);
-      if (walk) rig.actions.walk = rig.mixer.clipAction(walk);
-      if (run) rig.actions.run = rig.mixer.clipAction(run);
-
-      const first = rig.actions.idle || rig.actions.walk || rig.actions.run;
-
-      if (first) {
-        first.play();
-        rig.activeAction = first;
-      }
-
-      return rig;
-    },
-
-    changeAnimation(character, type) {
-      const rig = character.rig;
-      if (!rig || rig.procedural || !rig.mixer) return;
-
-      let next = rig.actions[type];
-
-      if (!next && type === "run") {
-        next = rig.actions.walk;
-      }
-
-      if (!next && type === "idle") {
-        next = rig.actions.idle || rig.actions.walk;
-      }
-
-      if (!next || next === rig.activeAction) return;
-
-      next.reset();
-      next.fadeIn(0.18);
-      next.play();
-
-      if (rig.activeAction) {
-        rig.activeAction.fadeOut(0.18);
-      }
-
-      rig.activeAction = next;
-    },
-
-    async loadOne(model) {
-      const loaded = await this.loadModel(model);
-      const root = this.prepare(loaded.root, model);
-
-      root.position.x += model.x;
-      root.position.z = 0;
-      root.visible = true;
-
-      const groundY = root.position.y;
-      const rig = this.setupAnimations(root, loaded.animations);
-
-      this.scene.add(root);
-
-      if (rig.mixer) this.mixers.push(rig.mixer);
-
-      this.characters.push({
-        name: model.name,
-        object: root,
-        rig,
-        groundY
-      });
-    },
-
-    addPlayerCharacters(scene, camera) {
-      if (!scene || !scene.isScene) return false;
-
-      if (this.scene === scene && (this.loading || this.ready)) {
-        this.camera = camera || this.camera;
-        return true;
-      }
-
-      this.scene = scene;
-      this.camera = camera || this.camera;
-      this.loading = true;
-      this.ready = false;
-      this.error = null;
-      this.characters = [];
-      this.mixers = [];
-
-      Promise.all(this.models.map(model => this.loadOne(model)))
-        .then(() => {
-          if (this.characters.length !== 2) {
-            throw new Error("Dono characters load nahi hue.");
-          }
-
-          this.ready = true;
-          this.loading = false;
-          this.buildUI();
-
-          window.dispatchEvent(new CustomEvent("lw-players-ready"));
-
-          console.log("Little World PlayerCharacters V20 ready ❤️");
-        })
-        .catch(error => {
-          this.error = error.message || String(error);
-          this.loading = false;
-          console.error("Player loading error:", error);
-
-          window.dispatchEvent(new CustomEvent("lw-players-error", {
-            detail: this.error
-          }));
-        });
-
-      return true;
-    },
-
-    buildUI() {
-      if (this.uiBuilt || !document.body) return;
-      this.uiBuilt = true;
-
-      const style = document.createElement("style");
-      style.textContent = `
-        #lwSelect {
-          position:fixed;z-index:100001;left:50%;top:50%;
-          transform:translate(-50%,-50%);display:none;
-          gap:12px;padding:18px;background:rgba(8,20,29,.96);
-          border:1px solid #d9b86c;border-radius:16px;
-          color:white;text-align:center;font:bold 15px Arial;
-          min-width:260px
-        }
-        #lwSelect button {
-          border:0;border-radius:10px;padding:13px 18px;
-          background:#e6bd65;color:#14202a;
-          font-weight:bold;font-size:16px
-        }
-        #lwControls {
-          position:fixed;z-index:90;inset:0;
-          display:none;pointer-events:none;font-family:Arial
-        }
-        #lwStick {
-          position:absolute;left:22px;bottom:22px;
-          width:116px;height:116px;border-radius:50%;
-          background:rgba(255,255,255,.16);
-          border:2px solid rgba(255,255,255,.55);
-          pointer-events:auto;touch-action:none
-        }
-        #lwKnob {
-          position:absolute;left:33px;top:33px;
-          width:46px;height:46px;border-radius:50%;
-          background:rgba(230,189,101,.9);
-          border:2px solid white;pointer-events:none
-        }
-        .lwAction {
-          position:absolute;right:22px;border-radius:50%;
-          width:62px;height:62px;background:rgba(15,30,40,.88);
-          color:white;border:2px solid #e6bd65;
-          font-weight:bold;pointer-events:auto;touch-action:none
-        }
-        #lwSprint {bottom:28px;right:96px}
-        #lwJump {bottom:105px;right:24px}
-        #lwSwitch {
-          top:18px;right:18px;width:auto;height:auto;
-          padding:10px 13px;border-radius:12px;pointer-events:auto
-        }
-        #lwHint {
-          position:absolute;top:20px;left:50%;
-          transform:translateX(-50%);color:white;
-          background:rgba(0,0,0,.6);padding:8px 12px;
-          border-radius:9px;font-size:12px;white-space:nowrap
-        }
-        #lwMapBox {
-          position:absolute;top:15px;left:15px;
-          width:150px;height:150px;border:2px solid #e6bd65;
-          border-radius:12px;overflow:hidden;
-          background:rgba(5,15,20,.85);pointer-events:none
-        }
-        #lwMapTitle {
-          position:absolute;top:3px;left:0;right:0;
-          color:white;font:bold 10px Arial;text-align:center;
-          text-shadow:1px 1px 2px black;z-index:2
-        }
-        #lwMap {width:100%;height:100%;display:block}
-        #lwPlaceName {
-          position:absolute;top:175px;left:15px;
-          max-width:190px;padding:7px 9px;border-radius:7px;
-          color:white;background:rgba(0,0,0,.7);
-          font:bold 11px Arial;pointer-events:none
-        }
-        @media(max-width:600px) {
-          #lwMapBox {width:112px;height:112px;top:8px;left:8px}
-          #lwPlaceName {top:126px;left:8px;max-width:145px;font-size:10px}
-          #lwHint {top:8px;font-size:10px;max-width:48vw;white-space:normal;text-align:center}
-          #lwStick {width:100px;height:100px;left:14px;bottom:14px}
-          #lwKnob {left:27px;top:27px;width:42px;height:42px}
-          .lwAction {width:55px;height:55px;font-size:11px}
-          #lwSprint {bottom:18px;right:80px}
-          #lwJump {bottom:82px;right:14px}
-          #lwSwitch {top:8px;right:8px}
-        }
-      `;
-      document.head.appendChild(style);
-
-      const select = document.createElement("div");
-      select.id = "lwSelect";
-      select.innerHTML = `
-        <div>APNA CHARACTER SELECT KAREIN</div>
-        <div style="display:flex;gap:10px;justify-content:center">
-          <button id="lwMale">MALE</button>
-          <button id="lwFemale">FEMALE</button>
-        </div>
-      `;
-      document.body.appendChild(select);
-
-      const controls = document.createElement("div");
-      controls.id = "lwControls";
-      controls.innerHTML = `
-        <div id="lwMapBox">
-          <div id="lwMapTitle">LITTLE WORLD MAP</div>
-          <canvas id="lwMap" width="300" height="300"></canvas>
-        </div>
-        <div id="lwPlaceName">Aap apni location par hain</div>
-        <div id="lwHint">Joystick se character chalayen</div>
-        <div id="lwStick"><div id="lwKnob"></div></div>
-        <button class="lwAction" id="lwSprint">RUN</button>
-        <button class="lwAction" id="lwJump">JUMP</button>
-        <button class="lwAction" id="lwSwitch">CHANGE</button>
-      `;
-      document.body.appendChild(controls);
-
-      this.mapCanvas = document.getElementById("lwMap");
-      this.mapContext = this.mapCanvas.getContext("2d");
-      this.locationLabel = document.getElementById("lwPlaceName");
-
-      document.getElementById("lwMale").onclick = () => this.select("male");
-      document.getElementById("lwFemale").onclick = () => this.select("female");
-      document.getElementById("lwSwitch").onclick = () => this.showSelection();
-
-      this.bindJoystick();
-
-      this.bindHoldButton("lwSprint", value => {
-        this.sprint = value;
-      });
-
-      document.getElementById("lwJump").addEventListener("pointerdown", e => {
-        e.preventDefault();
-        if (this.selected && this.onGround) {
-          this.jumpVelocity = 4.8;
-          this.onGround = false;
-        }
-      });
-
-      // Screen ke right side par drag karne se camera ghoomega.
-      document.addEventListener("pointerdown", e => {
-        if (!this.selected || e.clientX < window.innerWidth * 0.48) return;
-        if (e.target.closest("#lwStick,button")) return;
-
-        this.cameraDragging = true;
-        this.lastPointerX = e.clientX;
-      });
-
-      document.addEventListener("pointermove", e => {
-        if (!this.cameraDragging) return;
-
-        const dx = e.clientX - this.lastPointerX;
-        this.lastPointerX = e.clientX;
-        this.cameraYaw -= dx * 0.006;
-      });
-
-      const stopDrag = () => {
-        this.cameraDragging = false;
-      };
-
-      document.addEventListener("pointerup", stopDrag);
-      document.addEventListener("pointercancel", stopDrag);
-
-      this.showSelection();
-    },
-
-    showSelection() {
-      if (!this.uiBuilt) return;
-
-      document.getElementById("lwSelect").style.display = "grid";
-      document.getElementById("lwControls").style.display = "none";
-
-      this.moveX = 0;
-      this.moveZ = 0;
-      this.sprint = false;
-    },
-
-    select(name) {
-      const found = this.characters.find(c => c.name === name);
-      if (!found) return;
-
-      this.selected = found;
-      found.object.visible = true;
-      found.object.position.y = found.groundY;
-
-      this.moveX = 0;
-      this.moveZ = 0;
-      this.jumpVelocity = 0;
-      this.onGround = true;
-      this.walkTime = 0;
-      this.cameraYaw = 0;
-
-      document.getElementById("lwSelect").style.display = "none";
-
-      const controls = document.getElementById("lwControls");
-      controls.style.display = "block";
-
-      this.changeAnimation(found, "idle");
-      this.updateCamera();
-      this.updateMap();
-    },
-
-    bindHoldButton(id, callback) {
-      const el = document.getElementById(id);
-
-      const down = e => {
-        e.preventDefault();
-        callback(true);
-      };
-
-      const up = e => {
-        e.preventDefault();
-        callback(false);
-      };
-
-      el.addEventListener("pointerdown", down);
-      el.addEventListener("pointerup", up);
-      el.addEventListener("pointercancel", up);
-      el.addEventListener("lostpointercapture", up);
-    },
-
-    bindJoystick() {
-      const pad = document.getElementById("lwStick");
-      const knob = document.getElementById("lwKnob");
-      let active = false;
-
-      const setPosition = e => {
-        const rect = pad.getBoundingClientRect();
-
-        let dx = e.clientX - (rect.left + rect.width / 2);
-        let dy = e.clientY - (rect.top + rect.height / 2);
-
-        const max = Math.min(rect.width, rect.height) * 0.36;
-        const length = Math.sqrt(dx * dx + dy * dy);
-
-        if (length > max) {
-          dx = dx / length * max;
-          dy = dy / length * max;
-        }
-
-        knob.style.transform = "translate(" + dx + "px," + dy + "px)";
-        this.moveX = dx / max;
-        this.moveZ = dy / max;
-      };
-
-      pad.addEventListener("pointerdown", e => {
-        e.preventDefault();
-        active = true;
-
-        if (pad.setPointerCapture) {
-          pad.setPointerCapture(e.pointerId);
-        }
-
-        setPosition(e);
-      });
-
-      pad.addEventListener("pointermove", e => {
-        if (active) {
-          e.preventDefault();
-          setPosition(e);
-        }
-      });
-
-      const end = () => {
-        active = false;
-        this.moveX = 0;
-        this.moveZ = 0;
-        knob.style.transform = "translate(0,0)";
-      };
-
-      pad.addEventListener("pointerup", end);
-      pad.addEventListener("pointercancel", end);
-      pad.addEventListener("lostpointercapture", end);
-    },
-
-    updateCamera() {
-      if (!this.selected || !this.camera) return;
-
-      const p = this.selected.object.position;
-      const distance = 6.2;
-      const yaw = this.cameraYaw;
-
-      this.camera.position.set(
-        p.x - Math.sin(yaw) * distance,
-        p.y + 2.8,
-        p.z - Math.cos(yaw) * distance
-      );
-
-      this.camera.lookAt(p.x, p.y + 1.25, p.z);
-    },
-
-    updateMap() {
-      if (!this.mapContext || !this.selected) return;
-
-      const ctx = this.mapContext;
-      const w = this.mapCanvas.width;
-      const h = this.mapCanvas.height;
-      const scale = 0.42;
-      const p = this.selected.object.position;
-
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = "#172a25";
-      ctx.fillRect(0, 0, w, h);
-
-      ctx.save();
-      ctx.translate(w / 2 - p.x * scale, h / 2 - p.z * scale);
-
-      ctx.strokeStyle = "#59636a";
-      ctx.lineWidth = 9;
-
-      for (let n = -300; n <= 300; n += 60) {
-        ctx.beginPath();
-        ctx.moveTo(n * scale, -300 * scale);
-        ctx.lineTo(n * scale, 300 * scale);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(-300 * scale, n * scale);
-        ctx.lineTo(300 * scale, n * scale);
-        ctx.stroke();
-      }
-
-      this.places.forEach(place => {
-        ctx.fillStyle = "#e6bd65";
-        ctx.fillRect(
-          place.x * scale - 4,
-          place.z * scale - 4,
-          8,
-          8
-        );
-      });
-
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(w / 2, h / 2);
-      ctx.rotate(-this.cameraYaw);
-      ctx.fillStyle = "#35d8ff";
-      ctx.beginPath();
-      ctx.moveTo(0, -12);
-      ctx.lineTo(-8, 9);
-      ctx.lineTo(0, 5);
-      ctx.lineTo(8, 9);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      let nearest = null;
-      let nearestDistance = Infinity;
-
-      this.places.forEach(place => {
-        const dx = place.x - p.x;
-        const dz = place.z - p.z;
-        const distance = Math.sqrt(dx * dx + dz * dz);
-
-        if (distance < nearestDistance) {
-          nearestDistance = distance;
-          nearest = place;
-        }
-      });
-
-      if (nearest && this.locationLabel) {
-        this.locationLabel.textContent =
-          nearest.name + " • " + Math.round(nearestDistance) + "m";
-      }
-    },
-
-    isMovementBlocked(dx, dz) {
-      if (!this.scene || !this.selected) return false;
-
-      const player = this.selected.object;
-      const nextX = player.position.x + dx;
-      const nextZ = player.position.z + dz;
-
-      if (typeof this.collisionCheck === "function") {
-        return this.collisionCheck(nextX, nextZ);
-      }
-
-      return false;
-    },
-
-    update(delta) {
-      if (!this.ready) return;
-
-      // Character animations
-      this.mixers.forEach(mixer => mixer.update(delta));
-
-      if (!this.selected) return;
-
-      const character = this.selected;
-      const player = character.object;
-
-      const inputLength = Math.sqrt(
-        this.moveX * this.moveX + this.moveZ * this.moveZ
-      );
-
-      const moving = inputLength > 0.08;
-      const running = this.sprint && moving;
-
-      if (moving) {
-        const speed = running ? 7.0 : 3.5;
-        const forward = -this.moveZ;
-        const side = this.moveX;
-
-        const sin = Math.sin(this.cameraYaw);
-        const cos = Math.cos(this.cameraYaw);
-
-        const dx = (side * cos + forward * sin) * speed * delta;
-        const dz = (side * sin - forward * cos) * speed * delta;
-
-        if (!this.isMovementBlocked(dx, dz)) {
-          player.position.x += dx;
-          player.position.z += dz;
-        }
-
-        const direction = Math.atan2(dx, dz);
-        player.rotation.y = direction;
-      }
-
-      this.changeAnimation(
-        character,
-               character,
-        running ? "run" : moving ? "walk" : "idle"
-      );
-
-      // Jump aur gravity
-      if (!this.onGround) {
-        this.jumpVelocity -= 12 * delta;
-        player.position.y += this.jumpVelocity * delta;
-
-        if (player.position.y <= character.groundY) {
-          player.position.y = character.groundY;
-          this.jumpVelocity = 0;
-          this.onGround = true;
-        }
-      }
-
-      // Animation na ho to halki walking movement
-      if (character.rig.procedural && this.onGround) {
-        if (moving) {
-          this.walkTime += delta * (running ? 11 : 7.5);
-
-          player.position.y =
-            character.groundY +
-            Math.abs(Math.sin(this.walkTime * 2)) *
-            (running ? 0.025 : 0.012);
-        } else {
-          player.position.y = character.groundY;
-        }
-      }
-
-      this.updateCamera();
-
-      this.mapTimer += delta;
-
-      if (this.mapTimer >= 0.3) {
-        this.mapTimer = 0;
-        this.updateMap();
-      }
+  if(
+    players&&
+    players.ready&&
+    players.characters&&
+    players.characters.length===2
+  ){
+    clearInterval(readyTimer);
+    loadingText.textContent="Game ready!";
+    loaderElement.style.display="none";
+    startButton.style.display="block";
+    return;
+  }
+
+  loadingText.textContent="Male aur female characters load ho rahe hain...";
+}
+
+function initializeWorld(){
+  try{
+    const api=window.LittleWorld;
+
+    if(!api||!api.World||typeof api.World.initialize!=="function"){
+      throw new Error("World.js initialize function nahi mili.");
     }
-  };
 
-  api.playerCharacters = P;
+    const result=api.World.initialize(scene);
 
-  api.addPlayerCharacters = function (scene, camera) {
-    return P.addPlayerCharacters(scene, camera);
-  };
+    if(result===false){
+      throw new Error(api.World.lastError||"City initialization fail ho gayi.");
+    }
 
-  api.showPlayerSelection = function () {
-    P.showSelection();
-  };
+    if(typeof api.addPlayerCharacters!=="function"){
+      throw new Error("PlayerCharacters.js register nahi hui.");
+    }
 
-  api.updatePlayerCharacters = function (delta) {
+    const playerResult=api.addPlayerCharacters(scene,camera);
+
+    if(playerResult===false){
+      throw new Error("Main characters initialize nahi huay.");
+    }
+
+    worldReady=true;
+    checkPlayers();
+
+    readyTimer=setInterval(checkPlayers,300);
+
+    setTimeout(function(){
+      const players=getPlayers();
+      if(!started&&(!players||!players.ready)){
+        showError(
+          players&&players.error
+          ? players.error
+          : "Characters load nahi huay. Dono GLB model files aur PlayerCharacters.js check karein."
+        );
+      }
+    },35000);
+
+  }catch(error){
+    showError(error.message||String(error));
+  }
+}
+
+initializeWorld();
+
+async function startGame(){
+  if(!worldReady||started)return;
+
+  const api=window.LittleWorld;
+  const players=getPlayers();
+
+  if(!players||!players.ready||players.characters.length!==2){
+    loadingText.textContent="Characters abhi load ho rahe hain...";
+    return;
+  }
+
+  try{
+    if(document.documentElement.requestFullscreen){
+      await document.documentElement.requestFullscreen();
+    }
+  }catch(error){
+    console.log("Fullscreen unavailable:",error);
+  }
+
+  try{
+    if(screen.orientation&&screen.orientation.lock){
+      await screen.orientation.lock("landscape");
+    }
+  }catch(error){
+    console.log("Landscape lock unavailable:",error);
+  }
+
+  started=true;
+  window.LittleWorldGameStarted=true;
+  document.body.classList.add("lw-game-started");
+  loading.style.display="none";
+
+  resizeGame();
+
+  requestAnimationFrame(function(){
+    resizeGame();
+    setTimeout(resizeGame,300);
+  });
+
+  if(typeof api.showPlayerSelection==="function"){
+    api.showPlayerSelection();
+  }
+}
+
+startButton.addEventListener("click",startGame);
+
+/*
+  PlayerCharacters V19 movement update.
+  V19 mein update() export nahi hai, is liye yahan
+  uske existing joystick, animation aur camera methods use hote hain.
+*/
+function updatePlayerSystem(delta){
+  const api=window.LittleWorld;
+  const P=getPlayers();
+
+  if(!P||!P.ready)return;
+
+  // Future player versions ka native update use karo.
+  if(typeof P.update==="function"){
     P.update(delta);
-  };
+    return;
+  }
 
-  window.PlayerCharacters = P;
+  if(Array.isArray(P.mixers)){
+    P.mixers.forEach(function(mixer){
+      if(mixer&&typeof mixer.update==="function"){
+        mixer.update(delta);
+      }
+    });
+  }
+
+  const character=P.selected;
+  if(!character||!character.object)return;
+
+  const player=character.object;
+
+  const moveX=Number(P.moveX)||0;
+  const moveZ=Number(P.moveZ)||0;
+
+  const inputLength=Math.sqrt(moveX*moveX+moveZ*moveZ);
+  const moving=inputLength>0.08;
+  const running=!!P.sprint&&moving;
+
+  if(moving){
+    const speed=running?7:3.5;
+    const forward=-moveZ;
+    const side=moveX;
+    const yaw=Number(P.cameraYaw)||0;
+    const sin=Math.sin(yaw);
+    const cos=Math.cos(yaw);
+
+    const dx=(side*cos+forward*sin)*speed*delta;
+    const dz=(side*sin-forward*cos)*speed*delta;
+
+    let blocked=false;
+
+    if(typeof P.isMovementBlocked==="function"){
+      blocked=P.isMovementBlocked(dx,dz);
+    }
+
+    if(!blocked){
+      player.position.x+=dx;
+      player.position.z+=dz;
+    }
+
+    if(Math.abs(dx)+Math.abs(dz)>0.0001){
+      player.rotation.y=Math.atan2(dx,dz);
+    }
+  }
+
+  if(typeof P.changeAnimation==="function"){
+    P.changeAnimation(
+      character,
+      running?"run":moving?"walk":"idle"
+    );
+  }
+
+  // Jump aur gravity
+  if(!P.onGround){
+    P.jumpVelocity-=12*delta;
+    player.position.y+=P.jumpVelocity*delta;
+
+    if(player.position.y<=character.groundY){
+      player.position.y=character.groundY;
+      P.jumpVelocity=0;
+      P.onGround=true;
+    }
+  }
+
+  // V19 ka existing procedural walking function
+  if(typeof P.proceduralWalk==="function"){
+    P.proceduralWalk(character,delta,moving,running);
+  }
+
+  if(typeof P.updateCamera==="function"){
+    P.updateCamera();
+  }
+
+  mapTimer+=delta;
+
+  if(mapTimer>=0.3){
+    mapTimer=0;
+
+    if(typeof P.updateMap==="function"){
+      P.updateMap();
+    }
+  }
+}
+
+function animate(time){
+  requestAnimationFrame(animate);
+
+  if(!started||!worldReady)return;
+  if(time-lastFrame<FPS_INTERVAL)return;
+
+  const delta=lastFrame
+    ?Math.min((time-lastFrame)/1000,0.1)
+    :0;
+
+  lastFrame=time;
+
+  try{
+    const api=window.LittleWorld;
+
+    if(api.World&&typeof api.World.update==="function"){
+      api.World.update(delta);
+    }
+
+    updatePlayerSystem(delta);
+
+    renderer.render(scene,camera);
+
+  }catch(error){
+    console.error("Game update error:",error);
+  }
+}
+
+requestAnimationFrame(animate);
 
 })();
+</script>
+</body>
+</html>
