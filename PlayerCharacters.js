@@ -1,5 +1,5 @@
 
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V20
+/* LITTLE WORLD ❤️ PLAYER CHARACTERS V21
    Male: LittleWorld_Male.fbx
    Female: LittleWorld_Female.fbx
    FBXLoader - Three.js r128
@@ -121,6 +121,7 @@
               material.needsUpdate = true;
             }
           });
+        }
       });
 
       if (!meshCount) {
@@ -306,7 +307,7 @@
           new CustomEvent("lw-players-ready")
         );
 
-        console.log("Little World PlayerCharacters V20 ready ❤️");
+        console.log("Little World PlayerCharacters V21 ready ❤️");
 
       }).catch(error => {
         this.error = error.message || String(error);
@@ -828,23 +829,8 @@
         }
       });
 
-      if (nearest && this.locationLabel) {
-         this.locationLabel.textContent =
-          nearest.name + " • " + Math.round(nearestDistance) + "m";
+      if (nearest && this.location) {
+  this.location.textContent = nearest.name;
+} else if (this.location) {
+  this.location.textContent = "City";
       }
-    }
-  };
-
-  api.playerCharacters = P;
-
-  api.addPlayerCharacters = function(scene, camera) {
-    return P.addPlayerCharacters(scene, camera);
-  };
-
-  api.showPlayerSelection = function() {
-    P.showSelection();
-  };
-
-  window.PlayerCharacters = P;
-
-})();
