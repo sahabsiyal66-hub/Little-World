@@ -56,7 +56,7 @@ body:not(.lw-game-started) #lwControls,body:not(.lw-game-started) #lwLook{displa
 <script src="./CityObjects.js?v=18"></script>
 <script src="./People.js?v=22"></script>
 
-<script src="./PlayerCharacters.js?v=19"></script>
+<script src="./PlayerCharacters.js?v=20"></script>
 <script src="./CameraControls.js?v=3"></script>
 <script src="./CityMap.js?v=1"></script>
 <script src="./World.js?v=5"></script>
@@ -232,7 +232,7 @@ function initializeWorld(){
         showError(
           players&&players.error
           ? players.error
-          : "Characters load nahi huay. Dono GLB model files aur PlayerCharacters.js check karein."
+          : "Characters load nahi huay. Dono FBX model files aur PlayerCharacters.js check karein."
         );
       }
     },35000);
@@ -291,9 +291,7 @@ async function startGame(){
 startButton.addEventListener("click",startGame);
 
 /*
-  PlayerCharacters V19 movement update.
-  V19 mein update() export nahi hai, is liye yahan
-  uske existing joystick, animation aur camera methods use hote hain.
+  PlayerCharacters movement update.
 */
 function updatePlayerSystem(delta){
   const api=window.LittleWorld;
@@ -301,7 +299,6 @@ function updatePlayerSystem(delta){
 
   if(!P||!P.ready)return;
 
-  // Future player versions ka native update use karo.
   if(typeof P.update==="function"){
     P.update(delta);
     return;
@@ -361,7 +358,6 @@ function updatePlayerSystem(delta){
     );
   }
 
-  // Jump aur gravity
   if(!P.onGround){
     P.jumpVelocity-=12*delta;
     player.position.y+=P.jumpVelocity*delta;
@@ -373,7 +369,6 @@ function updatePlayerSystem(delta){
     }
   }
 
-  // V19 ka existing procedural walking function
   if(typeof P.proceduralWalk==="function"){
     P.proceduralWalk(character,delta,moving,running);
   }
