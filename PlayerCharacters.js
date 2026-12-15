@@ -622,60 +622,67 @@
 
         let blocked = false;
         if (typeof this.isMovementBlocked === "function") {
-          blocked = this.isMovementBlocked(dx,dz);
-        }
-
-        if (!blocked) {
-          player.position.x += dx;
-          player.position.z += dz;
-          player.rotation.y = Math.atan2(dx,dz);
-        }
-      }
-
-      if (!this.onGround) {
-        this.jumpVelocity -= 12*dt;
-        player.position.y += this.jumpVelocity*dt;
-
-        if (player.position.y<=character.groundY) {
-          player.position.y = character.groundY;
-          this.jumpVelocity = 0;
-          this.onGround = true;
-        }
-      }
-
-      if (character.rig.procedural && this.onGround) {
-        if (moving) {
-          this.walkTime += dt*(running?11:7.5);
-          player.position.y = character.groundY +
-            Math.abs(Math.sin(this.walkTime*2))*(running?0.025:0.012);
-        } else {
-          player.position.y = character.groundY;
-        }
-      }
-
-      this.changeAnimation(character,running?"run":moving?"walk":"idle");
-      this.updateCamera();
-
-      this.mapUpdateTimer += dt;
-      if (this.mapUpdateTimer>=0.3) {
-        this.mapUpdateTimer = 0;
-        this.updateMap();
-      }
-    },
-
-    isMovementBlocked(dx,dz) {
+         
+isMovementBlocked(dx, dz) {
   if (!this.scene || !this.selected) return false;
 
   const player = this.selected.object;
   if (!player) return false;
 
-  const nextX = player.position.x + dx;
-  const nextZ = player.position.z + dz;
+  const distance = Math.sqrt(dx * dx + dz * dz);
+  if (distance < 0.0001) return false;
 
-  if (typeof this.collisionCheck === "function") {
-    return this.collisionCheck(nextX,nextZ);
+  const raycaster = this._collisionRaycaster ||
+    (this._collisionRaycaster = new T.Raycaster());
+
+  const direction = new T.Vector3(dx / distance, 0, dz / distance);
+  const perpendicular = new T.Vector3(
+    -direction.z, 0, direction.x
+  );
+
+  const originY = player.position.y + 0.85;
+  const radius = 0.30;
+
+  const offsets = [-radius, 0, radius];
+
+  for (const offset of offsets) {
+    const origin = new T.Vector3(
+      player.position.x + perpendicular.x * offset,
+      originY,
+      player.position.z + perpendicular.z * offset
+    );
+
+    raycaster.set(origin, direction);
+    raycaster.near = 0;
+    raycaster.far = distance + 0.38;
+
+    const hits = raycaster.intersectObjects(
+      this.scene.children,
+      true
+    );
+
+    for (const hit of hits) {
+      let node = hit.object;
+      let isPlayer = false;
+
+      while (node) {
+        if (this.characters.some(
+          character => character.object === node
+        )) {
+          isPlayer = true;
+          break;
+        }
+        node = node.parent;
+      }
+
+      if (isPlayer) continue;
+
+      if (hit.distance <= distance + 0.30) {
+        return true;
+      }
+    }
   }
 
   return false;
-    }
-      
+}
+ 
