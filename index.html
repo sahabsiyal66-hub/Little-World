@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -24,7 +23,6 @@ body:not(.lw-game-started) #lwControls,body:not(.lw-game-started) #lwLook{displa
 #lwSelect{z-index:100001!important}
 #lwHint{max-width:38vw;white-space:normal!important;text-align:center;line-height:1.25;z-index:15!important}
 #lwMapBox,#lwPlaceName{z-index:15!important}
-
 @media(orientation:portrait){
 #lwMapBox{top:8px!important;left:8px!important;width:108px!important;height:108px!important}
 #lwPlaceName{top:122px!important;left:8px!important;max-width:125px!important;font-size:9px!important}
@@ -37,7 +35,6 @@ body:not(.lw-game-started) #lwControls,body:not(.lw-game-started) #lwLook{displa
 #lwJump{right:12px!important;bottom:78px!important}
 #lwLook{top:130px!important;bottom:145px!important}
 }
-
 @media(orientation:landscape) and (max-height:420px){
 #lwMapBox{width:112px!important;height:112px!important}
 #lwPlaceName{top:132px!important;max-width:150px!important}
@@ -45,12 +42,15 @@ body:not(.lw-game-started) #lwControls,body:not(.lw-game-started) #lwLook{displa
 }
 </style>
 
+<!-- THREE.JS -->
 <script src="./three.min.js?v=128"></script>
 <script src="./GLTFLoader.js?v=2"></script>
 
+<!-- FBX LOADER DEPENDENCIES -->
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/curves/NURBSUtils.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
 
+<!-- LITTLE WORLD MODULES -->
 <script src="./Roads.js?v=6"></script>
 <script src="./Buildings.js?v=15"></script>
 <script src="./Sky.js?v=15"></script>
@@ -58,10 +58,11 @@ body:not(.lw-game-started) #lwControls,body:not(.lw-game-started) #lwLook{displa
 <script src="./CityObjects.js?v=18"></script>
 <script src="./People.js?v=22"></script>
 
-<script src="./PlayerCharacters.js?v=23"></script>
+<!-- PLAYER SYSTEM -->
+<script src="./PlayerCharacters.js?v=24"></script>
 <script src="./CameraControls.js?v=3"></script>
 <script src="./CityMap.js?v=1"></script>
-<script src="./World.js?v=5"></script>
+<script src="./World.js?v=7"></script>
 </head>
 
 <body>
@@ -91,9 +92,6 @@ let scene,camera,renderer;
 let worldReady=false;
 let started=false;
 let lastFrame=0;
-let mapTimer=0;
-let readyTimer=null;
-
 const FPS_INTERVAL=1000/30;
 
 function showError(message){
@@ -107,11 +105,6 @@ function showError(message){
 
 if(!window.THREE){
   showError("Three.js load nahi hua. three.min.js check karein.");
-  return;
-}
-
-if(!window.THREE.FBXLoader){
-  showError("FBXLoader load nahi hua. Internet/CDN ya FBXLoader.js check karein. Male aur Female models load nahi ho sakte.");
   return;
 }
 
@@ -143,16 +136,13 @@ try{
     powerPreference:"high-performance"
   });
 
-  renderer.setPixelRatio(
-    Math.min(window.devicePixelRatio||1,1.25)
-  );
-
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));
   renderer.setSize(window.innerWidth,window.innerHeight);
   renderer.shadowMap.enabled=false;
 
-  if("outputColorSpace" in renderer && T.SRGBColorSpace){
+  if("outputColorSpace" in renderer&&T.SRGBColorSpace){
     renderer.outputColorSpace=T.SRGBColorSpace;
-  }else if("outputEncoding" in renderer && T.sRGBEncoding){
+  }else if("outputEncoding" in renderer&&T.sRGBEncoding){
     renderer.outputEncoding=T.sRGBEncoding;
   }
 
@@ -165,41 +155,25 @@ try{
 
 function resizeGame(){
   if(!camera||!renderer||!game)return;
-
   const rect=game.getBoundingClientRect();
-
   const width=Math.max(1,Math.round(rect.width));
   const height=Math.max(1,Math.round(rect.height));
-
   camera.aspect=width/height;
   camera.updateProjectionMatrix();
-
-  renderer.setSize(width,height,false);
+  renderer.setSize(width,height,true);
 }
 
 window.addEventListener("resize",resizeGame);
-
-window.addEventListener(
-  "orientationchange",
-  ()=>setTimeout(resizeGame,300)
-);
-
-window.addEventListener(
-  "fullscreenchange",
-  ()=>setTimeout(resizeGame,300)
-);
+window.addEventListener("orientationchange",()=>setTimeout(resizeGame,300));
+window.addEventListener("fullscreenchange",()=>setTimeout(resizeGame,300));
 
 function getPlayers(){
   const api=window.LittleWorld;
-
-  return api&&api.playerCharacters
-    ?api.playerCharacters
-    :null;
+  return api&&api.playerCharacters?api.playerCharacters:null;
 }
 
 function checkPlayers(){
   if(!worldReady)return;
-
   const players=getPlayers();
 
   if(players&&players.error){
@@ -207,49 +181,38 @@ function checkPlayers(){
     return;
   }
 
-  if(
-    players&&
-    players.ready&&
-    players.characters&&
-    players.characters.length===2
-  ){
+  if(players&&players.ready&&players.characters&&players.characters.length===2){
     clearInterval(readyTimer);
-
     loadingText.textContent="Game ready!";
     loaderElement.style.display="none";
     startButton.style.display="block";
-
     return;
   }
 
-  loadingText.textContent=
-    "Male aur female characters load ho rahe hain...";
+  loadingText.textContent="Male aur female characters load ho rahe hain...";
 }
+
+let readyTimer=null;
 
 function initializeWorld(){
   try{
     const api=window.LittleWorld;
 
-    if(!api||!api.World||
-       typeof api.World.initialize!=="function"){
+    if(!api||!api.World||typeof api.World.initialize!=="function"){
       throw new Error("World.js initialize function nahi mili.");
     }
 
     const result=api.World.initialize(scene);
 
     if(result===false){
-      throw new Error(
-        api.World.lastError||
-        "City initialization fail ho gayi."
-      );
+      throw new Error(api.World.lastError||"City initialization fail ho gayi.");
     }
 
     if(typeof api.addPlayerCharacters!=="function"){
       throw new Error("PlayerCharacters.js register nahi hui.");
     }
 
-    const playerResult=
-      api.addPlayerCharacters(scene,camera);
+    const playerResult=api.addPlayerCharacters(scene,camera);
 
     if(playerResult===false){
       throw new Error("Main characters initialize nahi huay.");
@@ -257,12 +220,10 @@ function initializeWorld(){
 
     worldReady=true;
     checkPlayers();
-
     readyTimer=setInterval(checkPlayers,300);
 
     setTimeout(function(){
       const players=getPlayers();
-
       if(!started&&(!players||!players.ready)){
         showError(
           players&&players.error
@@ -281,14 +242,11 @@ initializeWorld();
 
 async function startGame(){
   if(!worldReady||started)return;
-
   const api=window.LittleWorld;
   const players=getPlayers();
 
-  if(!players||!players.ready||
-     players.characters.length!==2){
-    loadingText.textContent=
-      "Characters abhi load ho rahe hain...";
+  if(!players||!players.ready||players.characters.length!==2){
+    loadingText.textContent="Characters abhi load ho rahe hain...";
     return;
   }
 
@@ -310,10 +268,8 @@ async function startGame(){
 
   started=true;
   window.LittleWorldGameStarted=true;
-
   document.body.classList.add("lw-game-started");
   loading.style.display="none";
-
   resizeGame();
 
   requestAnimationFrame(function(){
@@ -328,114 +284,17 @@ async function startGame(){
 
 startButton.addEventListener("click",startGame);
 
-/*
-  PlayerCharacters movement update.
-*/
 function updatePlayerSystem(delta){
   const P=getPlayers();
-
   if(!P||!P.ready)return;
-
   if(typeof P.update==="function"){
     P.update(delta);
-    return;
-  }
-
-  if(Array.isArray(P.mixers)){
-    P.mixers.forEach(function(mixer){
-      if(mixer&&typeof mixer.update==="function"){
-        mixer.update(delta);
-      }
-    });
-  }
-
-  const character=P.selected;
-
-  if(!character||!character.object)return;
-
-  const player=character.object;
-
-  const moveX=Number(P.moveX)||0;
-  const moveZ=Number(P.moveZ)||0;
-
-  const inputLength=
-    Math.sqrt(moveX*moveX+moveZ*moveZ);
-
-  const moving=inputLength>0.08;
-  const running=!!P.sprint&&moving;
-
-  if(moving){
-    const speed=running?7:3.5;
-
-    const forward=-moveZ;
-    const side=moveX;
-
-    const yaw=Number(P.cameraYaw)||0;
-
-    const sin=Math.sin(yaw);
-    const cos=Math.cos(yaw);
-
-    const dx=(side*cos+forward*sin)*speed*delta;
-    const dz=(side*sin-forward*cos)*speed*delta;
-
-    let blocked=false;
-
-    if(typeof P.isMovementBlocked==="function"){
-      blocked=P.isMovementBlocked(dx,dz);
-    }
-
-    if(!blocked){
-      player.position.x+=dx;
-      player.position.z+=dz;
-    }
-
-    if(Math.abs(dx)+Math.abs(dz)>0.0001){
-      player.rotation.y=Math.atan2(dx,dz);
-    }
-  }
-
-  if(typeof P.changeAnimation==="function"){
-    P.changeAnimation(
-      character,
-      running?"run":moving?"walk":"idle"
-    );
-  }
-
-  if(!P.onGround){
-    P.jumpVelocity-=12*delta;
-    player.position.y+=P.jumpVelocity*delta;
-
-    if(player.position.y<=character.groundY){
-      player.position.y=character.groundY;
-      P.jumpVelocity=0;
-      P.onGround=true;
-    }
-  }
-
-  if(typeof P.proceduralWalk==="function"){
-    P.proceduralWalk(character,delta,moving,running);
-  }
-
-  if(typeof P.updateCamera==="function"){
-    P.updateCamera();
-  }
-
-  mapTimer+=delta;
-
-  if(mapTimer>=0.3){
-    mapTimer=0;
-
-    if(typeof P.updateMap==="function"){
-      P.updateMap();
-    }
   }
 }
 
 function animate(time){
   requestAnimationFrame(animate);
-
   if(!started||!worldReady)return;
-
   if(time-lastFrame<FPS_INTERVAL)return;
 
   const delta=lastFrame
@@ -446,15 +305,11 @@ function animate(time){
 
   try{
     const api=window.LittleWorld;
-
     if(api.World&&typeof api.World.update==="function"){
       api.World.update(delta);
     }
-
     updatePlayerSystem(delta);
-
     renderer.render(scene,camera);
-
   }catch(error){
     console.error("Game update error:",error);
   }
@@ -465,4 +320,4 @@ requestAnimationFrame(animate);
 })();
 </script>
 </body>
-</html>
+  </html>
