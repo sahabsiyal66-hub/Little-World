@@ -910,12 +910,18 @@
           this.onGround = true;
         }
       }
+      this.changeAnimation(character, running ? "run" : moving ? "walk" : "idle");
+      this.updateCamera();
 
-      this.changeAnimation(
-        character,
-        running ? "run" : moving ? "walk" : "idle"
-      );
+      this.mapUpdateTimer = (this.mapUpdateTimer || 0) + dt;
 
+      if (this.mapUpdateTimer >= 0.3) {
+        this.mapUpdateTimer = 0;
+        this.updateMap();
+      }
+    },
+      
+      this.changeAnimation(character, running ? "run" : moving ? "walk" : "idle");
       this.updateCamera();
 
       this.mapUpdateTimer = (this.mapUpdateTimer || 0) + dt;
