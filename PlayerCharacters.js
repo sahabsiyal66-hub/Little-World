@@ -921,3 +921,34 @@
         this.updateMap();
       }
     },
+    isMovementBlocked(dx, dz) {
+      if (!this.scene || !this.selected || !this.selected.object) {
+        return false;
+      }
+
+      const player = this.selected.object;
+      const nextX = player.position.x + dx;
+      const nextZ = player.position.z + dz;
+
+      if (typeof this.collisionCheck === "function") {
+        return !!this.collisionCheck(nextX, nextZ);
+      }
+
+      return false;
+    }
+  };
+
+  api.playerCharacters = P;
+
+  api.addPlayerCharacters = function(scene, camera) {
+    return P.addPlayerCharacters(scene, camera);
+  };
+
+  api.showPlayerSelection = function() {
+    P.showSelection();
+  };
+
+  window.PlayerCharacters = P;
+
+  console.log("Little World PlayerCharacters V25 registered ❤️");
+})();
