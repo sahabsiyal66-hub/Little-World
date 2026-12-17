@@ -90,7 +90,11 @@
           },
           undefined,
           error => {
-            console.error("FBX error:",model.url,error);
+             console.error(
+  
+  "FBX ERROR DETAILS:",
+  error && error.message ? error.message : error
+);
             reject(new Error(
               model.name.toUpperCase() +
               " model load nahi hua: " + model.url
