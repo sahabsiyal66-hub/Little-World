@@ -64,14 +64,50 @@
       }
     ],
 
-    loadModel(model) {
-      return new Promise((resolve,reject) => {
+        loadModel(model) {
+      return new Promise((resolve, reject) => {
         if (!T.FBXLoader) {
           reject(new Error(
             "FBXLoader load nahi hua. index.html mein FBXLoader.js check karein."
           ));
           return;
         }
+
+        const loader = new T.FBXLoader();
+
+        loader.load(
+          model.url,
+          object => {
+            if (!object || !object.isObject3D) {
+              reject(new Error(
+                model.name.toUpperCase() + " FBX model empty hai."
+              ));
+              return;
+            }
+
+            resolve({
+              root: object,
+              animations: object.animations || []
+            });
+          },
+          undefined,
+          error => {
+            console.error("FBX error:", model.url, error);
+
+            const detail = error && error.message
+              ? error.message
+              : String(error || "Unknown FBX loading error");
+
+            reject(new Error(
+              model.name.toUpperCase() +
+              " model load nahi hua: " +
+              model.url +
+              " | Details: " + detail
+            ));
+          }
+        );
+      });
+    },
 
         const loader = new T.FBXLoader();
 
