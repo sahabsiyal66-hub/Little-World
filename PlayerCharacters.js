@@ -83,26 +83,58 @@
               return;
             }
 
-            resolve({
-              root: object,
-              animations: object.animations || []
-            });
-          },
-          undefined,
-          error => {
-             console.error(
-  
-  "FBX ERROR DETAILS:",
-  error && error.message ? error.message : error
-);
-            reject(new Error(
-              model.name.toUpperCase() +
-              " model load nahi hua: " + model.url
-            ));
-          }
-        );
-      });
-    },
+            loadModel(model) {
+  return new Promise((resolve, reject) => {
+
+    if (!T.FBXLoader) {
+      reject(new Error(
+        "FBXLoader load nahi hua. index.html mein FBXLoader.js check karein."
+      ));
+      return;
+    }
+
+    const loader = new T.FBXLoader();
+
+    loader.load(
+      model.url,
+
+      object => {
+        if (!object || !object.isObject3D) {
+          reject(new Error(
+            model.name.toUpperCase() + " FBX model empty hai."
+          ));
+          return;
+        }
+
+        resolve({
+          root: object,
+          animations: object.animations || []
+        });
+      },
+
+      undefined,
+
+      error => {
+        console.error("FBX error:", model.url, error);
+
+        const detail =
+          error && error.message
+            ? error.message
+            : String(error || "Unknown FBX loading error");
+
+        console.error("FBX ERROR DETAILS:", detail);
+
+        reject(new Error(
+          model.name.toUpperCase() +
+          " model load nahi hua: " +
+          model.url +
+          " | Details: " +
+          detail
+        ));
+      }
+    );
+  });
+},
 
     prepare(root,model) {
       let meshCount = 0;
