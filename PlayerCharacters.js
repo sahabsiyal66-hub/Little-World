@@ -109,45 +109,7 @@
       });
     },
 
-        const loader = new T.FBXLoader();
-
-        loader.load(
-          model.url,
-          object => {
-            if (!object || !object.isObject3D) {
-              reject(new Error(model.name + " FBX model empty hai."));
-              return;
-            }
-
-            loadModel(model) {
-  return new Promise((resolve, reject) => {
-
-    if (!T.FBXLoader) {
-      reject(new Error(
-        "FBXLoader load nahi hua. index.html mein FBXLoader.js check karein."
-      ));
-      return;
-    }
-
-    const loader = new T.FBXLoader();
-
-    loader.load(
-      model.url,
-
-      object => {
-        if (!object || !object.isObject3D) {
-          reject(new Error(
-            model.name.toUpperCase() + " FBX model empty hai."
-          ));
-          return;
-        }
-
-        resolve({
-          root: object,
-          animations: object.animations || []
-        });
-      },
-
+        
       undefined,
 
       error => {
