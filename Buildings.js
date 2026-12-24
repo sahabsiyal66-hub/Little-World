@@ -1,783 +1,761 @@
 
-/* ==========================================
-   LITTLE WORLD ❤️
-   BUILDINGS.JS V14
-   COMPLETE CITY BUILDING SYSTEM
-   Three.js r128
-   Mobile Optimized
-   ========================================== */
+/* LITTLE WORLD ❤️
+   BUILDINGS.JS — V16 FIXED
+   Three.js r128 compatible
+   Original V8 building designs preserved
+   Building collision system added
+*/
 
 (function () {
-  "use strict";
+"use strict";
 
-  const T = window.THREE;
+const T = window.THREE;
 
-  if (!T) {
-    console.error("Buildings.js: Three.js load nahi hua.");
-    return;
-  }
+if (!T) {
+  console.error("Buildings.js: Three.js not loaded");
+  return;
+}
 
-  const api = window.LittleWorld = window.LittleWorld || {};
+const api = window.LittleWorld =
+  window.LittleWorld || {};
 
-  const city = new T.Group();
-  city.name = "LittleWorld_City_Buildings_V14";
+const city = new T.Group();
+city.name = "LittleWorld_CityBuildings";
 
-  const materialCache = {};
-  const geometryCache = {};
-  const batches = {};
-  const signs = [];
-  const dummy = new T.Object3D();
-  const worldMatrix = new T.Matrix4();
+const buildingBounds = [];
+let buildingsBuilt = false;
 
-  let built = false;
+// ======================================
+// CONCRETE TEXTURES
+// ======================================
 
-  /* MATERIALS */
+const loader = new T.TextureLoader();
 
-  function material(color, roughness, metalness) {
-    const key = color + "_" + roughness + "_" + metalness;
+const concreteDiff = loader.load(
+  "./concrete_floor_worn_001_diff_2k.jpg?v=1"
+);
 
-    if (!materialCache[key]) {
-      materialCache[key] = new T.MeshStandardMaterial({
-        color: color,
-        roughness: roughness === undefined ? 0.82 : roughness,
-        metalness: metalness === undefined ? 0 : metalness
-      });
-    }
+const concreteRough = loader.load(
+  "./concrete_floor_worn_001_rough_2k.jpg?v=1"
+);
 
-    return materialCache[key];
-  }
+concreteDiff.wrapS = T.RepeatWrapping;
+concreteDiff.wrapT = T.RepeatWrapping;
+concreteDiff.repeat.set(2, 2);
 
-  const cream = material(0xd9cbb5);
-  const white = material(0xe5e1d7);
-  const dark = material(0x30383c);
-  const gold = material(0xb18a4b, 0.42, 0.3);
-  const glass = material(0x63899b, 0.24, 0.2);
-  const concrete = material(0xaaa79d);
+concreteRough.wrapS = T.RepeatWrapping;
+concreteRough.wrapT = T.RepeatWrapping;
+concreteRough.repeat.set(2, 2);
 
-  /* GEOMETRY CACHE */
+if (T.sRGBEncoding !== undefined) {
+  concreteDiff.encoding = T.sRGBEncoding;
+}
 
-  function geometry(w, h, d) {
-    const key = w + "_" + h + "_" + d;
+const concreteMaterials = [];
 
-    if (!geometryCache[key]) {
-      geometryCache[key] = new T.BoxGeometry(w, h, d);
-    }
+function concrete(color = 0xb9b5ad) {
+  const material = new T.MeshStandardMaterial({
+    color: color,
+    map: concreteDiff,
+    roughnessMap: concreteRough,
+    roughness: 1,
+    metalness: 0
+  });
 
-    return geometryCache[key];
-  }
+  concreteMaterials.push(material);
+  return material;
+}
 
-  /* INSTANCED BUILDING PARTS */
+const mat = (color, roughness = 0.85, metalness = 0) =>
+  new T.MeshStandardMaterial({
+    color,
+    roughness,
+    metalness
+  });
 
-  function addPart(parent, w, h, d, mat, x, y, z) {
-    const geo = geometry(w, h, d);
-    const key = geo.uuid + "_" + mat.uuid;
+const M = {
+  cream: concrete(0xb9b5ad),
+  white: mat(0xf0eee8),
+  grey: concrete(0x858585),
+  dark: mat(0x30343a),
 
-    if (!batches[key]) {
-      batches[key] = {
-        geometry: geo,
-        material: mat,
-        records: []
-      };
-    }
+  glass: new T.MeshStandardMaterial({
+    color: 0x6d9eae,
+    roughness: 0.2,
+    metalness: 0.35,
+    transparent: true,
+    opacity: 0.72
+  }),
 
-    dummy.position.set(x, y, z);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
+  blue: mat(0x477c9e),
+  red: mat(0xa94b42),
+  yellow: mat(0xd6ad58),
+  green: mat(0x547b5b),
+  gold: mat(0xc6a04c, 0.35, 0.65),
+  stone: concrete(0xa9a49b),
+  black: mat(0x202329)
+};
 
-    batches[key].records.push({
-      parent: parent,
-      matrix: dummy.matrix.clone()
+// ======================================
+// BUILDING REGISTRATION + COLLISION
+// ======================================
+
+function registerBuilding(group) {
+  city.add(group);
+  group.updateMatrixWorld(true);
+
+  const bounds = new T.Box3();
+
+  bounds.setFromObject(group);
+
+  if (!bounds.isEmpty()) {
+    buildingBounds.push({
+      minX: bounds.min.x,
+      maxX: bounds.max.x,
+      minZ: bounds.min.z,
+      maxZ: bounds.max.z
     });
   }
+}
 
-  function box(g, w, h, d, mat, x, y, z) {
-    addPart(g, w, h, d, mat, x, y, z);
+// Circle versus building rectangle collision.
+// Radius prevents the player from touching walls.
+
+function isBuildingBlocked(x, z, radius = 0.8) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) {
+    return false;
   }
 
-  /* SIGNBOARD */
+  const r = Math.max(
+    0.1,
+    Math.min(2, Number(radius) || 0.8)
+  );
 
-  function sign(g, label, width, background, foreground) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 512;
-    canvas.height = 128;
-
-    const ctx = canvas.getContext("2d");
-
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, 512, 128);
-
-    ctx.strokeStyle = "#c6a15c";
-    ctx.lineWidth = 7;
-    ctx.strokeRect(4, 4, 504, 120);
-
-    ctx.fillStyle = foreground;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = label.length > 20
-      ? "bold 30px Arial"
-      : "bold 42px Arial";
-
-    ctx.fillText(label.toUpperCase(), 256, 65, 475);
-
-    const texture = new T.CanvasTexture(canvas);
-    texture.minFilter = T.LinearFilter;
-    texture.magFilter = T.LinearFilter;
-
-    if (T.sRGBEncoding !== undefined) {
-      texture.encoding = T.sRGBEncoding;
-    }
-
-    const board = new T.Mesh(
-      new T.PlaneGeometry(width, width * 0.25),
-      new T.MeshBasicMaterial({
-        map: texture,
-        side: T.DoubleSide
-      })
+  for (const b of buildingBounds) {
+    const closestX = Math.max(
+      b.minX,
+      Math.min(x, b.maxX)
     );
 
-    board.position.set(0, 7, 8.2);
-    board.castShadow = false;
-    board.receiveShadow = false;
-
-    g.add(board);
-    signs.push(board);
-  }
-
-  /* WINDOW DETAILS */
-
-  function windows(g, width, height, depth, floors, columns) {
-    const frame = material(0x343b40);
-    const pane = material(0x6c91a3, 0.24, 0.2);
-    const trim = material(0xd9d2c4);
-
-    for (let floor = 0; floor < floors; floor++) {
-      const y = 1.8 + floor * 3;
-
-      for (let col = 0; col < columns; col++) {
-        const x = columns === 1
-          ? 0
-          : -width / 2 + 2.5 +
-            col * ((width - 5) / (columns - 1));
-
-        box(g, 2.15, 1.85, 0.16,
-          frame, x, y, depth / 2 + 0.08);
-
-        box(g, 1.92, 1.62, 0.07,
-          pane, x, y, depth / 2 + 0.18);
-
-        box(g, 0.06, 1.7, 0.08,
-          trim, x, y, depth / 2 + 0.23);
-
-        box(g, 2, 0.06, 0.08,
-          trim, x, y, depth / 2 + 0.23);
-      }
-    }
-  }
-
-  /* HOUSE */
-
-  function house(x, z, style) {
-    const g = new T.Group();
-
-    const colors = [
-      0xd9cbb5, 0xc6d1c8, 0xd5b9a7,
-      0xc6b9a8, 0xe0d8c6, 0xbfc6c0
-    ];
-
-    const roofs = [
-      0x65483a, 0x485c69, 0x805440,
-      0x50584d, 0x674b4b, 0x4c5d48
-    ];
-
-    const wall = material(colors[style % colors.length]);
-    const roof = material(roofs[style % roofs.length]);
-
-    box(g, 19, 7, 16, wall, 0, 3.5, 0);
-    box(g, 20, 0.4, 17, roof, 0, 7.2, 0);
-
-    if (style % 2 === 0) {
-      box(g, 8, 3, 8, wall, -3, 8.7, -1);
-      box(g, 9, 0.3, 9, roof, -3, 10.3, -1);
-    } else {
-      box(g, 7, 2.5, 7, roof, 3, 8.5, -1);
-    }
-
-    windows(g, 18, 7, 16, 2, 3);
-
-    box(g, 3.2, 4.2, 0.25,
-      material(0x49372e), 0, 2.1, 8.1);
-
-    box(g, 7, 0.3, 2.5, roof, 0, 3.3, 8.3);
-
-    box(g, 20, 0.35, 1.2,
-      roof, 0, 0.2, 8.4);
-
-    finish(g, x, z);
-  }
-
-  /* APARTMENT */
-
-  function apartment(x, z, style) {
-    const g = new T.Group();
-
-    const colors = [
-      0xc4b7a4, 0xa9b8bc, 0xd0c5b3,
-      0xb6aaa1, 0xb8c0b0, 0xb3a8b4
-    ];
-
-    const wall = material(colors[style % colors.length]);
-    const trim = material(0x55483e);
-
-    const floors = 4 + style % 4;
-    const height = floors * 3.2;
-    const width = 20;
-    const depth = 17;
-
-    box(g, width, height, depth,
-      wall, 0, height / 2, 0);
-
-    box(g, width + 0.8, 0.35, depth + 0.8,
-      trim, 0, height + 0.2, 0);
-
-    windows(g, width, height, depth, floors, 4);
-
-    for (let f = 0; f < floors; f++) {
-      box(g, width + 0.25, 0.12, depth + 0.25,
-        trim, 0, 3.1 + f * 3.2, 0);
-    }
-
-    if (style % 2 === 0) {
-      box(g, 8, 1.8, 7, trim,
-        0, height + 1.1, -1);
-    }
-
-    finish(g, x, z);
-  }
-
-  /* OFFICE TOWER */
-
-  function officeTower(x, z, style) {
-    const g = new T.Group();
-
-    const colors = [
-      0x8fa5ad, 0xa8aaa7, 0x9baeb6,
-      0xb7b4a9, 0x9daeb0
-    ];
-
-    const wall = material(colors[style % colors.length]);
-    const frame = material(0x303c46);
-    const pane = material(0x547d91, 0.22, 0.25);
-
-    const floors = 7 + style % 4;
-    const height = floors * 3.4;
-
-    box(g, 21, height, 18,
-      wall, 0, height / 2, 0);
-
-    for (let f = 0; f < floors; f++) {
-      const y = 1.9 + f * 3.4;
-
-      box(g, 18, 1.9, 0.16,
-        pane, 0, y, 9.08);
-
-      for (let px = -8; px <= 8; px += 4) {
-        box(g, 0.12, 2.1, 0.2,
-          frame, px, y, 9.2);
-      }
-
-      box(g, 21.3, 0.12, 18.3,
-        frame, 0, f * 3.4 + 3.2, 0);
-    }
-
-    box(g, 22, 0.55, 19,
-      frame, 0, height + 0.3, 0);
-
-    finish(g, x, z);
-  }
-
-  /* SKYSCRAPER */
-
-  function skyscraper(x, z, style) {
-    const g = new T.Group();
-
-    const pane = material(0x547b8c, 0.2, 0.25);
-    const frame = material(0x303b44);
-    const stone = material(0xc4c4bb);
-
-    const floors = 12 + style % 5;
-    const height = floors * 3.3;
-
-    box(g, 20, height, 20,
-      pane, 0, height / 2, 0);
-
-    for (let px = -9; px <= 9; px += 4.5) {
-      box(g, 0.2, height, 0.22,
-        frame, px, height / 2, 10.1);
-    }
-
-    for (let f = 1; f < floors; f++) {
-      box(g, 20.2, 0.1, 20.2,
-        frame, 0, f * 3.3, 0);
-    }
-
-    box(g, 22, 2.5, 22,
-      stone, 0, 1.25, 0);
-
-    box(g, 10, 2.5, 10,
-      frame, 0, height + 1.25, 0);
-
-    if (style % 2 === 0) {
-      box(g, 12, 0.4, 12,
-        gold, 0, height + 2.6, 0);
-    }
-
-    finish(g, x, z);
-  }
-
-  /* SHOP */
-
-  function shop(x, z, name, style) {
-    const g = new T.Group();
-
-    const walls = [
-      0xc6b9a7, 0xb6c4c5, 0xd1b8a8,
-      0xb6c2b4, 0xc7c0b1
-    ];
-
-    const accents = [
-      0x315e87, 0x9b493c, 0x3d806d,
-      0x873f52, 0x4d648d
-    ];
-
-    const wall = material(walls[style % walls.length]);
-    const accent = material(accents[style % accents.length]);
-    const frame = material(0x303a40);
-    const pane = material(0x7098a9, 0.25, 0.16);
-
-    box(g, 20, 9, 15, wall, 0, 4.5, 0);
-    box(g, 20.5, 0.35, 15.5,
-      accent, 0, 9.2, 0);
-
-    box(g, 13, 4, 0.2,
-      frame, -1, 2.5, 7.62);
-
-    box(g, 12.6, 3.7, 0.08,
-      pane, -1, 2.5, 7.75);
-
-    box(g, 3, 4, 0.2,
-      frame, 7.5, 2.5, 7.62);
-
-    box(g, 2.6, 3.7, 0.08,
-      pane, 7.5, 2.5, 7.75);
-
-    sign(g, name, 17, "#263d53", "#ffffff");
-
-    finish(g, x, z);
-  }
-
-  /* DJ DRY FRUITS & NIMKO */
-
-  function djShop(x, z) {
-    const g = new T.Group();
-
-    const black = material(0x211d1b, 0.65, 0.15);
-    const bronze = material(0x8b6035, 0.5, 0.3);
-    const wood = material(0x68452e);
-
-    box(g, 23, 10, 18, black, 0, 5, 0);
-    box(g, 24, 0.6, 19, bronze, 0, 10.2, 0);
-
-    box(g, 16, 4.5, 0.2,
-      dark, -1, 2.8, 9.1);
-
-    box(g, 15.5, 4.1, 0.08,
-      glass, -1, 2.8, 9.22);
-
-    box(g, 4, 4.8, 0.25,
-      wood, 9, 2.5, 9.1);
-
-    box(g, 24, 0.4, 2.2,
-      bronze, 0, 5.4, 9.7);
-
-    for (const px of [-5, 0, 5]) {
-      box(g, 2.4, 0.16, 1,
-        wood, px, 1.4, 8.3);
-
-      box(g, 2.4, 0.16, 1,
-        wood, px, 2.5, 8.3);
-
-      box(g, 2.4, 0.16, 1,
-        wood, px, 3.6, 8.3);
-    }
-
-    sign(
-      g,
-      "DJ DRY FRUITS & NIMKO",
-      21,
-      "#191514",
-      "#f3d49b"
+    const closestZ = Math.max(
+      b.minZ,
+      Math.min(z, b.maxZ)
     );
 
-    finish(g, x, z);
-  }
+    const dx = x - closestX;
+    const dz = z - closestZ;
 
-  /* GRAND CITY MALL */
-
-  function mall(x, z) {
-    const g = new T.Group();
-
-    box(g, 30, 14, 23,
-      material(0xb9c0bf), 0, 7, 0);
-
-    box(g, 9, 10, 17,
-      material(0xc7c1b4), -19, 5, -1);
-
-    box(g, 9, 10, 17,
-      material(0xb5c1c0), 19, 5, -1);
-
-    box(g, 27, 8, 0.2,
-      dark, 0, 4.8, 11.7);
-
-    box(g, 26, 7.6, 0.08,
-      glass, 0, 4.8, 11.85);
-
-    box(g, 31, 0.5, 24,
-      gold, 0, 14.3, 0);
-
-    sign(g, "GRAND CITY MALL",
-      22, "#263d53", "#ffffff");
-
-    finish(g, x, z);
-  }
-
-  /* CITY HOSPITAL */
-
-  function hospital(x, z) {
-    const g = new T.Group();
-
-    box(g, 23, 14, 20,
-      material(0xd6d8d1), 0, 7, 0);
-
-    box(g, 8, 10, 15,
-      material(0xc2d1d3), -15, 5, -1);
-
-    box(g, 8, 10, 15,
-      material(0xc2d1d3), 15, 5, -1);
-
-    for (const px of [-7, 0, 7]) {
-      box(g, 3.2, 3, 0.15,
-        glass, px, 5, 10.1);
-    }
-
-    box(g, 4, 4.5, 0.2,
-      material(0x303b42), 0, 2.5, 10.2);
-
-    box(g, 3.5, 0.7, 0.3,
-      material(0xb93238), 0, 9.5, 10.3);
-
-    sign(g, "CITY HOSPITAL",
-      17, "#f4f4ed", "#b52d35");
-
-    finish(g, x, z);
-  }
-
-  /* CITY SCHOOL */
-
-  function school(x, z) {
-    const g = new T.Group();
-
-    box(g, 27, 9, 20,
-      material(0xcbbda7), 0, 4.5, 0);
-
-    box(g, 9, 10, 15,
-      material(0xd4c8b3), 0, 5, -2);
-
-    box(g, 28, 0.55, 21,
-      material(0x8c4c3e), 0, 9.3, 0);
-
-    for (const px of [-9, -3, 3, 9]) {
-      box(g, 2.8, 2.6, 0.15,
-        glass, px, 4.8, 10.1);
-    }
-
-    sign(g, "CITY SCHOOL",
-      17, "#24466a", "#ffffff");
-
-    finish(g, x, z);
-  }
-
-  /* FUEL STATION */
-
-  function fuelStation(x, z) {
-    const g = new T.Group();
-
-    const red = material(0xc63836);
-
-    box(g, 25, 0.6, 20,
-      red, 0, 6.3, 0);
-
-    box(g, 22, 0.3, 17,
-      white, 0, 5.9, 0);
-
-    for (const px of [-10, 10]) {
-      for (const pz of [-7, 7]) {
-        box(g, 0.55, 5.8, 0.55,
-          white, px, 2.9, pz);
-      }
-    }
-
-    for (const px of [-6, 0, 6]) {
-      box(g, 1.8, 2.6, 1.2,
-        white, px, 1.4, 0);
-
-      box(g, 1.3, 0.7, 0.12,
-        dark, px, 2, 0.63);
-    }
-
-    sign(g, "FUEL STATION",
-      18, "#bd3434", "#ffffff");
-
-    finish(g, x, z);
-  }
-
-  /* HOTEL */
-
-  function hotel(x, z, style) {
-    const g = new T.Group();
-
-    const floors = 6 + style % 4;
-    const height = floors * 3.2;
-
-    box(g, 21, height, 18,
-      material(style % 2 ? 0xc9c1b2 : 0xb5c0c1),
-      0, height / 2, 0);
-
-    windows(g, 21, height, 18, floors, 3);
-
-    box(g, 22, 0.5, 19,
-      dark, 0, height + 0.25, 0);
-
-    finish(g, x, z);
-  }
-
-  /* ROYAL SIYAL HOUSE */
-
-  function siyAlHouse(x, z) {
-    const g = new T.Group();
-
-    const royalCream = material(0xd8c9ad);
-    const royalWhite = material(0xeee5d4);
-    const roof = material(0x51443a);
-
-    box(g, 20, 11, 19,
-      royalCream, 0, 5.5, 0);
-
-    box(g, 10, 8, 16,
-      royalWhite, -14, 4, 0);
-
-    box(g, 10, 8, 16,
-      royalWhite, 14, 4, 0);
-
-    box(g, 12, 5, 12,
-      royalWhite, 0, 12.5, -1);
-
-    box(g, 22, 0.6, 21,
-      gold, 0, 11.2, 0);
-
-    box(g, 12.5, 0.5, 12.5,
-      gold, 0, 15.2, -1);
-
-    box(g, 12, 0.65, 12,
-      roof, 0, 15.8, -1);
-
-    for (const px of [-4, -2, 2, 4]) {
-      box(g, 0.55, 7, 0.55,
-        royalWhite, px, 3.5, 10);
-    }
-
-    box(g, 3.5, 4.5, 0.3,
-      material(0x342a24), 0, 2.25, 9.7);
-
-    for (const px of [-7, 7]) {
-      box(g, 2.5, 3, 0.15,
-        glass, px, 5.5, 9.65);
-    }
-
-    sign(g, "SIYAL HOUSE",
-      17, "#28231d", "#f2d59b");
-
-    finish(g, x, z);
-  }
-
-  /* FINISH BUILDING */
-
-  function finish(g, x, z) {
-    g.position.set(x, 0, z);
-    city.add(g);
-  }
-
-  /* CREATE INSTANCED MESHES */
-
-  function finalizeBatches() {
-    city.updateMatrixWorld(true);
-
-    Object.keys(batches).forEach(function (key) {
-      const batch = batches[key];
-      const count = batch.records.length;
-
-      if (!count) return;
-
-      const mesh = new T.InstancedMesh(
-        batch.geometry,
-        batch.material,
-        count
-      );
-
-      mesh.name = "BuildingParts_Instanced";
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-
-      for (let i = 0; i < count; i++) {
-        const record = batch.records[i];
-
-        record.parent.updateMatrixWorld(true);
-
-        worldMatrix.multiplyMatrices(
-          record.parent.matrixWorld,
-          record.matrix
-        );
-
-        mesh.setMatrixAt(i, worldMatrix);
-      }
-
-      mesh.instanceMatrix.needsUpdate = true;
-
-      if (mesh.computeBoundingSphere) {
-        mesh.computeBoundingSphere();
-      }
-
-      city.add(mesh);
-    });
-  }
-
-  /* BUILD COMPLETE CITY */
-
-  function buildCity() {
-    if (built) return;
-
-    const centers = [];
-
-    for (let p = -270; p <= 270; p += 60) {
-      centers.push(p);
-    }
-
-    const shopNames = [
-      "CITY MART",
-      "CITY PHARMACY",
-      "FASHION HOUSE",
-      "TECH WORLD",
-      "GROCERY STORE",
-      "LITTLE CAFE",
-      "MOBILE ZONE",
-      "BOOK SHOP",
-      "SUPERMARKET",
-      "BAKERY"
-    ];
-
-    let style = 0;
-
-    for (let zi = 0; zi < centers.length; zi++) {
-      for (let xi = 0; xi < centers.length; xi++) {
-        const x = centers[xi];
-        const z = centers[zi];
-
-        style++;
-
-        if (x === 30 && z === 30) {
-          siyAlHouse(x, z);
-
-        } else if (x === -90 && z === 30) {
-          mall(x, z);
-
-        } else if (x === 90 && z === -90) {
-          hospital(x, z);
-
-        } else if (x === -150 && z === -90) {
-          school(x, z);
-
-        } else if (x === 150 && z === 90) {
-          fuelStation(x, z);
-
-        } else if (x === -30 && z === 90) {
-          djShop(x, z);
-
-        } else {
-          const pattern = (xi * 7 + zi * 11) % 10;
-          const downtown =
-            Math.abs(x) <= 150 && Math.abs(z) <= 150;
-
-          if (downtown && pattern === 0) {
-            skyscraper(x, z, style);
-
-          } else if (downtown && pattern === 1) {
-            officeTower(x, z, style);
-
-          } else if (pattern === 2 || pattern === 7) {
-            hotel(x, z, style);
-
-          } else if (pattern === 3 || pattern === 8) {
-            shop(
-              x,
-              z,
-              shopNames[(xi + zi * 3) % shopNames.length],
-              style
-            );
-
-          } else if (pattern === 4 || pattern === 9) {
-            apartment(x, z, style);
-
-          } else {
-            house(x, z, style);
-          }
-        }
-      }
-    }
-
-    finalizeBatches();
-    built = true;
-
-    console.log(
-      "Little World: Buildings V14 ready",
-      centers.length * centers.length,
-      "building locations"
-    );
-  }
-
-  /* PUBLIC API */
-
-  api.buildings = city;
-
-  api.addBuildings = function (scene) {
-    if (!scene || !scene.isScene) {
-      console.error("Buildings.js: Valid Three.js scene nahi mili.");
-      return false;
-    }
-
-    try {
-      buildCity();
-
-      if (city.parent !== scene) {
-        scene.add(city);
-      }
-
+    if (dx * dx + dz * dz < r * r) {
       return true;
-
-    } catch (error) {
-      console.error("Buildings.js error:", error);
-      return false;
     }
+  }
+
+  return false;
+}
+
+// ======================================
+// BASIC OBJECT HELPERS
+// ======================================
+
+function box(parent, w, h, d, material, x, y, z) {
+  const mesh = new T.Mesh(
+    new T.BoxGeometry(w, h, d),
+    material
+  );
+
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+
+  parent.add(mesh);
+  return mesh;
+}
+
+function cylinder(parent, r1, r2, h, material, x, y, z) {
+  const mesh = new T.Mesh(
+    new T.CylinderGeometry(r1, r2, h, 12),
+    material
+  );
+
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+
+  parent.add(mesh);
+  return mesh;
+}
+
+// ======================================
+// SHOP AND BUILDING SIGNS
+// ======================================
+
+function makeTextTexture(text, options = {}) {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 1024;
+  canvas.height = 256;
+
+  const ctx = canvas.getContext("2d");
+
+  if (!ctx) {
+    throw new Error("Building sign canvas unavailable");
+  }
+
+  ctx.fillStyle = options.background || "#242a30";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = options.border || "#d6b45e";
+  ctx.lineWidth = 12;
+  ctx.strokeRect(8, 8, 1008, 240);
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = options.color || "#ffffff";
+
+  ctx.font = "bold 76px Arial";
+
+  let label = String(text);
+
+  if (label.length > 19) {
+    ctx.font = "bold 54px Arial";
+  }
+
+  if (label.length > 25) {
+    ctx.font = "bold 43px Arial";
+  }
+
+  ctx.fillText(label, 512, 128, 950);
+
+  const texture = new T.CanvasTexture(canvas);
+
+  if (T.sRGBEncoding !== undefined) {
+    texture.encoding = T.sRGBEncoding;
+  }
+
+  return texture;
+}
+
+function sign(parent, text, x, y, z, width, options = {}) {
+  box(
+    parent,
+    width + 0.5,
+    3.2,
+    0.45,
+    M.dark,
+    x, y, z
+  );
+
+  const board = new T.Mesh(
+    new T.PlaneGeometry(width, 2.8),
+    new T.MeshBasicMaterial({
+      map: makeTextTexture(text, options)
+    })
+  );
+
+  board.position.set(x, y, z + 0.24);
+  parent.add(board);
+}
+
+function windowPanel(parent, x, y, z, w = 2.2, h = 2.5) {
+  box(parent, w + 0.22, h + 0.22, 0.18,
+      M.dark, x, y, z);
+
+  box(parent, w, h, 0.12,
+      M.glass, x, y, z + 0.12);
+
+  box(parent, 0.09, h, 0.08,
+      M.white, x, y, z + 0.2);
+
+  box(parent, w, 0.09, 0.08,
+      M.white, x, y, z + 0.2);
+}
+
+// ======================================
+// RESIDENTIAL BUILDINGS
+// ======================================
+
+function addGenericBuilding(x, z, index) {
+  const group = new T.Group();
+
+  group.position.set(x, 0, z);
+
+  const colors = [
+    0xb9b5ad, 0xb5b9ba, 0xbdb5a9,
+    0xaeb5b3, 0xc0bbb1, 0xb5aaa0,
+    0xb9bab5, 0xb5b9bd
+  ];
+
+  const wall = concrete(colors[index % colors.length]);
+
+  const width = 10 + (index % 3);
+  const depth = 10;
+  const floors = 2 + (index % 5);
+  const height = floors * 3.1;
+
+  box(group, width, height, depth,
+      wall, 0, height / 2, 0);
+
+  box(group, width + 0.5, 0.35, depth + 0.5,
+      M.stone, 0, height + 0.15, 0);
+
+  for (let floor = 0; floor < floors; floor++) {
+    const y = 1.7 + floor * 3.1;
+
+    for (let col = 0; col < 3; col++) {
+      const wx = -width / 2 + 2.1 +
+        col * ((width - 3) / 2);
+
+      windowPanel(
+        group, wx, y, depth / 2 + 0.1, 1.55, 1.8
+      );
+    }
+
+    if (floor > 0 && index % 2 === 0) {
+      box(group, width + 0.5, 0.18, 1.0,
+          M.stone, 0, floor * 3.1, depth / 2 + 0.35);
+    }
+  }
+
+  box(group, 1.5, 2.6, 0.2,
+      M.dark, 0, 1.3, depth / 2 + 0.12);
+
+  registerBuilding(group);
+}
+
+// ======================================
+// SHOPS
+// ======================================
+
+function addShop(x, z, name, style = 0) {
+  const group = new T.Group();
+
+  group.position.set(x, 0, z);
+
+  const wallColors = [
+    0xbeb8ad, 0xb8bdc0, 0xbdb2a8,
+    0xb5bfbd, 0xbcbab2, 0xbab0a5
+  ];
+
+  const wall = concrete(
+    wallColors[style % wallColors.length]
+  );
+
+  const width = 14;
+  const depth = 10;
+  const height = 8;
+
+  box(group, width, height, depth,
+      wall, 0, height / 2, 0);
+
+  box(group, width + 0.4, 0.35, depth + 0.4,
+      M.dark, 0, height + 0.15, 0);
+
+  const signColors = [
+    "#263d53", "#472c27", "#315d54",
+    "#633c48", "#344c6a", "#4d4a35"
+  ];
+
+  sign(group, name, 0, 6.7, depth / 2 + 0.25,
+       13.3, {
+         background: signColors[style % signColors.length],
+         color: "#ffffff",
+         border: "#e4c16c"
+       });
+
+  box(group, 8.8, 3.4, 0.18,
+      M.dark, -1.7, 2.15, depth / 2 + 0.12);
+
+  box(group, 8.45, 3.05, 0.12,
+      M.glass, -1.7, 2.15, depth / 2 + 0.24);
+
+  box(group, 1.6, 3.3, 0.22,
+      M.dark, 4.9, 1.85, depth / 2 + 0.15);
+
+  box(group, 1.35, 3.05, 0.12,
+      M.glass, 4.9, 1.85, depth / 2 + 0.27);
+
+  box(group, 10.5, 0.25, 1.2,
+      M.stone, -0.5, 0.15, depth / 2 + 0.7);
+
+  const awningColor = [
+    0x315c86, 0x9a493d, 0x3e806d,
+    0x873f52, 0x4c638b, 0x9a7440
+  ][style % 6];
+
+  box(group, 14.2, 0.35, 1.3,
+      mat(awningColor), 0, 4.2, depth / 2 + 0.65);
+
+  windowPanel(group, -3.7, 5.1, depth / 2 + 0.1, 2.2, 1.3);
+  windowPanel(group, 0, 5.1, depth / 2 + 0.1, 2.2, 1.3);
+  windowPanel(group, 3.7, 5.1, depth / 2 + 0.1, 2.2, 1.3);
+
+  registerBuilding(group);
+}
+
+// ======================================
+// SIYAL HOUSE
+// ======================================
+
+function addSiyalHouse(x, z) {
+  const group = new T.Group();
+
+  group.position.set(x, 0, z);
+
+  const cream = concrete(0xbcb3a4);
+  const royal = mat(0x9c7a43, 0.35, 0.45);
+
+  box(group, 18, 9, 14,
+      cream, 0, 4.5, 0);
+
+  box(group, 19, 0.5, 15,
+      royal, 0, 9.1, 0);
+
+  box(group, 5, 7, 12,
+      M.white, -11.5, 3.5, 0);
+
+  box(group, 5, 7, 12,
+      M.white, 11.5, 3.5, 0);
+
+  box(group, 5, 6, 0.7,
+      royal, 0, 3, 7.1);
+
+  box(group, 2.3, 4.5, 0.8,
+      M.dark, 0, 2.25, 7.55);
+
+  for (const px of [-7, -3.5, 3.5, 7]) {
+    cylinder(group, 0.48, 0.62, 6,
+        M.white, px, 3, 7.35);
+
+    cylinder(group, 0.75, 0.75, 0.35,
+        royal, px, 6.1, 7.35);
+
+    cylinder(group, 0.75, 0.75, 0.35,
+        royal, px, 0.2, 7.35);
+  }
+
+  for (const px of [-6, 0, 6]) {
+    windowPanel(group, px, 6.8, 7.12, 2.5, 2.4);
+  }
+
+  box(group, 7, 0.45, 4,
+      royal, 0, 9.7, 0);
+
+  cylinder(group, 1.0, 0.5, 2.0,
+      royal, 0, 11, 0);
+
+  sign(group, "SIYAL HOUSE", 0, 12.2, 7.6,
+       16, {
+         background: "#33251b",
+         color: "#ffe6a3",
+         border: "#d8b45e"
+       });
+
+  box(group, 23, 0.18, 5,
+      mat(0x58734a), 0, 0.05, 11.5);
+
+  box(group, 7, 0.16, 12,
+      mat(0xaaa69d), 0, 0.12, 16);
+
+  for (const px of [-11, 11]) {
+    box(group, 1.4, 4.5, 1.4,
+        royal, px, 2.25, 17);
+
+    box(group, 2, 0.5, 2,
+        M.white, px, 4.6, 17);
+  }
+
+  cylinder(group, 2.2, 2.5, 0.5,
+      M.stone, 0, 0.35, 12.5);
+
+  cylinder(group, 0.55, 0.8, 1.2,
+      royal, 0, 1.0, 12.5);
+
+  registerBuilding(group);
+}
+
+// ======================================
+// MALL
+// ======================================
+
+function addMall(x, z) {
+  const group = new T.Group();
+
+  group.position.set(x, 0, z);
+
+  box(group, 20, 12, 15,
+      concrete(0xb8b9b5), 0, 6, 0);
+
+  box(group, 20.5, 0.5, 15.5,
+      M.dark, 0, 12.2, 0);
+
+  box(group, 18, 7, 0.2,
+      M.glass, 0, 4.5, 7.6);
+
+  for (const px of [-7, -3.5, 3.5, 7]) {
+    box(group, 0.25, 7.5, 0.3,
+        M.white, px, 4.5, 7.8);
+  }
+
+  sign(group, "GRAND CITY MALL",
+      0, 10.2, 7.9, 18, {
+        background: "#263d53",
+        color: "#ffffff"
+      });
+
+  registerBuilding(group);
+}
+
+// ======================================
+// HOSPITAL
+// ======================================
+
+function addHospital(x, z) {
+  const group = new T.Group();
+
+  group.position.set(x, 0, z);
+
+  box(group, 17, 13, 14,
+      concrete(0xc0beb7), 0, 6.5, 0);
+
+  box(group, 18, 0.5, 15,
+      M.grey, 0, 13.2, 0);
+
+  sign(group, "CITY HOSPITAL",
+      0, 11.3, 7.2, 15, {
+        background: "#f3f3f3",
+        color: "#b52e35",
+        border: "#b52e35"
+      });
+
+  box(group, 3, 4, 0.2,
+      mat(0xb9d9e6), 0, 2.5, 7.2);
+
+  box(group, 2.8, 0.65, 0.25,
+      mat(0xc83238), 0, 8.5, 7.4);
+
+  box(group, 0.65, 2.8, 0.25,
+      mat(0xc83238), 0, 8.5, 7.4);
+
+  registerBuilding(group);
+}
+
+// ======================================
+// SCHOOL
+// ======================================
+
+function addSchool(x, z) {
+  const group = new T.Group();
+
+  group.position.set(x, 0, z);
+
+  box(group, 17, 8, 14,
+      concrete(0xbeb5a4), 0, 4, 0);
+
+  box(group, 18, 0.5, 15,
+      mat(0x9a493d), 0, 8.2, 0);
+
+  sign(group, "CITY SCHOOL",
+      0, 6.7, 7.2, 15, {
+        background: "#24466a",
+        color: "#ffffff"
+      });
+
+  for (const px of [-5, 0, 5]) {
+    windowPanel(group, px, 3.8, 7.2, 2.5, 2.5);
+  }
+
+  registerBuilding(group);
+}
+
+// ======================================
+// FUEL STATION
+// ======================================
+
+function addFuelStation(x, z) {
+  const group = new T.Group();
+
+  group.position.set(x, 0, z);
+
+  box(group, 18, 0.7, 13,
+      concrete(0xb8b9b7), 0, 5.5, 0);
+
+  box(group, 18.2, 0.35, 13.2,
+      mat(0xc43c37), 0, 5.95, 0);
+
+  sign(group, "FUEL STATION",
+      0, 7.2, 6.8, 16, {
+        background: "#bd3434",
+        color: "#ffffff"
+      });
+
+  for (const px of [-7, 7]) {
+    for (const pz of [-4.5, 4.5]) {
+      box(group, 0.55, 5, 0.55,
+          M.white, px, 2.5, pz);
+    }
+  }
+
+  for (const px of [-5, 0, 5]) {
+    box(group, 1.5, 2.6, 1.1,
+        M.white, px, 1.4, 0);
+
+    box(group, 1.2, 0.7, 0.15,
+        mat(0x252d34), px, 2.0, 0.62);
+
+    box(group, 0.2, 1.4, 0.2,
+        mat(0x242424), px + 0.9, 1.5, 0.2);
+  }
+
+  registerBuilding(group);
+}
+
+// ======================================
+// BUILD CITY
+// ======================================
+
+function addBuildings(scene) {
+  if (!scene) {
+    console.error("Buildings.js: scene missing");
+    return false;
+  }
+
+  if (buildingsBuilt) {
+    if (city.parent !== scene) {
+      scene.add(city);
+    }
+
+    return true;
+  }
+
+  // Main landmarks
+
+  addShop(-20, 20, "D.J DRY FRUITS & NIMKO", 1);
+  addSiyalHouse(20, 20);
+
+  // City facilities
+
+  addMall(-42, 20);
+  addHospital(42, 20);
+  addSchool(-42, -20);
+  addFuelStation(42, -20);
+
+  // Other named shops
+
+  addShop(-20, -20, "LITTLE CAFE", 2);
+
+  addShop(82, -20, "CITY PHARMACY", 3);
+  addShop(-42, -42, "FASHION HOUSE", 4);
+  addShop(102, -20, "TECH WORLD", 0);
+  addShop(-20, -42, "CITY RESTAURANT", 2);
+  addShop(82, -42, "FRESH BAKERY", 5);
+
+  addShop(-42, 42, "GROCERY STORE", 0);
+  addShop(42, 42, "SUPER MARKET", 4);
+
+  // Residential and office buildings
+
+  const plots = [
+    [-20, 42], [20, 42],
+    [-20, -42], [20, -42],
+    [-42, 82], [42, 82],
+    [-42, -82], [42, -82],
+    [-82, -20], [-82, 20],
+    [82, -20], [82, 20],
+    [-82, -42], [-82, 42],
+    [82, -42], [82, 42],
+    [-102, -20], [-102, 20],
+    [102, -20], [102, 20],
+    [-20, 82], [20, 82],
+    [-20, -82], [20, -82],
+    [-42, 82], [42, 82],
+    [-42, -82], [42, -82],
+    [-82, -82], [82, -82],
+    [-82, 82], [82, 82],
+    [-102, -82], [102, -82],
+    [-102, 82], [102, 82]
+  ];
+
+  const reserved = [
+    "-20,20", "20,20",
+    "-42,20", "42,20",
+    "-42,-20", "42,-20",
+    "-20,-20",
+    "-42,-42",
+    "-20,-42",
+    "-42,42", "42,42",
+    "82,-20", "102,-20", "82,-42"
+  ];
+
+  let index = 0;
+
+  for (const p of plots) {
+    const key = p[0] + "," + p[1];
+
+    if (reserved.includes(key)) continue;
+
+    addGenericBuilding(
+      p[0],
+      p[1],
+      index++
+    );
+  }
+
+  scene.add(city);
+
+  city.updateMatrixWorld(true);
+
+  buildingsBuilt = true;
+
+  api.buildings = {
+    group: city,
+    bounds: buildingBounds,
+
+    addBuildings: addBuildings,
+
+    isBlocked: isBuildingBlocked,
+
+    isPositionBlocked: isBuildingBlocked,
+
+    checkCollision: isBuildingBlocked
   };
 
+  api.isBuildingPositionBlocked = isBuildingBlocked;
+
+  console.log(
+    "Little World: Buildings V16 loaded ❤️"
+  );
+
+  console.log(
+    "Buildings created:",
+    city.children.length
+  );
+
+  console.log(
+    "Collision boundaries:",
+    buildingBounds.length
+  );
+
+  return true;
+}
+
+// ======================================
+// PUBLIC API
+// ======================================
+
+api.buildings = {
+  group: city,
+  bounds: buildingBounds,
+
+  addBuildings: addBuildings,
+
+  isBlocked: isBuildingBlocked,
+
+  isPositionBlocked: isBuildingBlocked,
+
+  checkCollision: isBuildingBlocked
+};
+
+api.isBuildingPositionBlocked = isBuildingBlocked;
+
+window.LittleWorldBuildings = api.buildings;
+
 })();
-           
