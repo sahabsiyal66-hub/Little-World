@@ -1,188 +1,354 @@
 
-/* LITTLE WORLD ❤️ CAMERA DRAG CONTROLS V3
-   Camera position is controlled ONLY by PlayerCharacters.js.
-*/
+/* =========================================================
+   LITTLE WORLD ❤️
+   CameraControls.js V4 FIXED
+   Three.js r128 Compatible
+   Smooth Mobile + PC Camera Controls
+   ========================================================= */
+
 (function () {
   "use strict";
 
-  const api = window.LittleWorld;
-  const P = api && api.playerCharacters;
+  const api = window.LittleWorld = window.LittleWorld || {};
 
-  if (!P) {
-    console.error("PlayerCharacters.js load nahi hui.");
-    return;
-  }
+  const CameraControls = {
+    version: 4,
+    enabled: false,
+    initialized: false,
 
-  const originalBuildUI = P.buildUI;
+    player: null,
+    camera: null,
+    element: null,
 
-  P.buildUI = function () {
-    originalBuildUI.call(this);
+    pointerId: null,
+    lastX: 0,
+    lastY: 0,
 
-    const controls = document.getElementById("lwControls");
-    if (!controls || document.getElementById("lwLook")) return;
+    yaw: 0,
+    pitch: 0,
 
-    const style = document.createElement("style");
-    style.textContent = `
-      #lwControls {
-        position: fixed !important;
-        z-index: 9999 !important;
-        inset: 0 !important;
-        pointer-events: none !important;
+    sensitivity: 0.005,
+    verticalSensitivity: 0.003,
+
+    minPitch: -0.18,
+    maxPitch: 0.35,
+
+    dragging: false,
+    originalUpdateCamera: null,
+
+    init(camera, element, player) {
+      if (this.initialized) {
+        this.destroy();
       }
 
-      #lwLook {
-        position: fixed;
-        z-index: 1;
-        right: 0;
-        top: 78px;
-        bottom: 174px;
-        width: 56vw;
-        background: transparent;
-        touch-action: none;
-        pointer-events: auto;
-        user-select: none;
+      this.camera = camera || null;
+      this.element = element || document.querySelector("canvas");
+      this.player = player || api.playerCharacters || null;
+
+      if (!this.camera || !this.element) {
+        console.warn("CameraControls: camera ya canvas nahi mila.");
+        return false;
       }
 
-      #lwLookHint {
-        position: absolute;
-        right: 12px;
-        top: 8px;
-        padding: 7px 10px;
-        border-radius: 10px;
-        color: white;
-        background: rgba(0,0,0,.55);
-        font: bold 10px Arial;
-        pointer-events: none;
+      this.enabled = true;
+      this.initialized = true;
+
+      this.bindEvents();
+      this.connectPlayer();
+
+      console.log("Little World CameraControls V4 ready ❤️");
+
+      return true;
+    },
+
+    connectPlayer() {
+      this.player = this.player || api.playerCharacters || null;
+
+      if (!this.player) return;
+
+      if (typeof this.player.cameraYaw !== "number") {
+        this.player.cameraYaw = 0;
       }
 
-      #lwStick {
-        z-index: 20 !important;
-        left: 20px !important;
-        bottom: 18px !important;
-        width: 122px !important;
-        height: 122px !important;
-        background: rgba(12,25,35,.65) !important;
-        border: 3px solid white !important;
-        box-shadow: 0 2px 12px rgba(0,0,0,.5);
+      this.yaw = this.player.cameraYaw;
+
+      if (
+        typeof this.player.updateCamera === "function" &&
+        !this.originalUpdateCamera
+      ) {
+        const self = this;
+        this.originalUpdateCamera =
+          this.player.updateCamera;
+
+        this.player.updateCamera = function (delta) {
+          self.player = this;
+
+          self.yaw = Number(this.cameraYaw) || 0;
+
+          self.originalUpdateCamera.call(this, delta);
+
+          self.applyPitch();
+        };
+      }
+    },
+
+    bindEvents() {
+      const el = this.element;
+
+      el.style.touchAction = "pan-y";
+
+      this.onPointerDown =
+        this.handlePointerDown.bind(this);
+
+      this.onPointerMove =
+        this.handlePointerMove.bind(this);
+
+      this.onPointerUp =
+        this.handlePointerUp.bind(this);
+
+      el.addEventListener(
+        "pointerdown",
+        this.onPointerDown,
+        { passive: false }
+      );
+
+      window.addEventListener(
+        "pointermove",
+        this.onPointerMove,
+        { passive: false }
+      );
+
+      window.addEventListener(
+        "pointerup",
+        this.onPointerUp,
+        { passive: false }
+      );
+
+      window.addEventListener(
+        "pointercancel",
+        this.onPointerUp,
+        { passive: false }
+      );
+
+      this.onContextMenu = function (event) {
+        event.preventDefault();
+      };
+
+      el.addEventListener(
+        "contextmenu",
+        this.onContextMenu
+      );
+    },
+
+    isControlElement(target) {
+      if (!target || !target.closest) return false;
+
+      return !!target.closest(
+        "button, input, textarea, select, " +
+        "#lwStick, #lwKnob, #lwControls, " +
+        "#lwSelect, .lw-control, .lw-joystick"
+      );
+    },
+
+    handlePointerDown(event) {
+      if (!this.enabled) return;
+
+      if (event.pointerType === "mouse" &&
+          event.button !== 0) {
+        return;
       }
 
-      #lwKnob {
-        background: rgba(230,189,101,.96) !important;
-        border: 2px solid white !important;
+      if (this.isControlElement(event.target)) {
+        return;
       }
 
-      .lwAction {
-        z-index: 22 !important;
-        width: 66px !important;
-        height: 66px !important;
-        border: 2px solid #ffe09a !important;
-        background: rgba(8,22,32,.94) !important;
-        color: white !important;
-        font-size: 12px !important;
-        font-weight: 900 !important;
-        box-shadow: 0 2px 12px rgba(0,0,0,.5);
+      this.pointerId = event.pointerId;
+      this.lastX = event.clientX;
+      this.lastY = event.clientY;
+      this.dragging = true;
+    },
+
+    handlePointerMove(event) {
+      if (!this.enabled || !this.dragging) return;
+
+      if (event.pointerId !== this.pointerId) return;
+
+      const dx = event.clientX - this.lastX;
+      const dy = event.clientY - this.lastY;
+
+      this.lastX = event.clientX;
+      this.lastY = event.clientY;
+
+      if (!Number.isFinite(dx) ||
+          !Number.isFinite(dy)) {
+        return;
       }
 
-      #lwSprint {
-        bottom: 18px !important;
-        right: 94px !important;
+      const horizontal = Math.max(
+        -100,
+        Math.min(100, dx)
+      );
+
+      const vertical = Math.max(
+        -100,
+        Math.min(100, dy)
+      );
+
+      this.yaw -= horizontal * this.sensitivity;
+
+      this.pitch +=
+        vertical * this.verticalSensitivity;
+
+      this.pitch = Math.max(
+        this.minPitch,
+        Math.min(this.maxPitch, this.pitch)
+      );
+
+      this.yaw = this.normalizeAngle(this.yaw);
+
+      this.applyYaw();
+      this.applyPitch();
+    },
+
+    handlePointerUp(event) {
+      if (
+        this.pointerId !== null &&
+        event.pointerId !== this.pointerId
+      ) {
+        return;
       }
 
-      #lwJump {
-        bottom: 94px !important;
-        right: 18px !important;
+      this.dragging = false;
+      this.pointerId = null;
+    },
+
+    normalizeAngle(angle) {
+      while (angle > Math.PI) {
+        angle -= Math.PI * 2;
       }
 
-      #lwSwitch {
-        z-index: 24 !important;
-        top: 14px !important;
-        right: 14px !important;
-        padding: 10px 12px !important;
-        border-radius: 10px !important;
-        width: auto !important;
-        height: auto !important;
+      while (angle < -Math.PI) {
+        angle += Math.PI * 2;
       }
 
-      #lwMapBox, #lwPlaceName, #lwHint {
-        z-index: 15 !important;
+      return angle;
+    },
+
+    applyYaw() {
+      this.player =
+        this.player || api.playerCharacters || null;
+
+      if (!this.player) return;
+
+      this.player.cameraYaw = this.yaw;
+    },
+
+    applyPitch() {
+      if (!this.camera || !this.player) return;
+
+      const selected = this.player.selected;
+
+      if (!selected || !selected.object) return;
+
+      const position = selected.object.position;
+
+      const distance = 6.2;
+      const baseHeight = 2.8;
+      const targetHeight = 1.25;
+
+      const verticalOffset =
+        Math.sin(this.pitch) * distance;
+
+      this.camera.position.y =
+        position.y +
+        baseHeight +
+        verticalOffset;
+
+      const lookHeight =
+        position.y +
+        targetHeight;
+
+      this.camera.lookAt(
+        position.x,
+        lookHeight,
+        position.z
+      );
+    },
+
+    setSensitivity(value) {
+      const number = Number(value);
+
+      if (!Number.isFinite(number)) return;
+
+      this.sensitivity = Math.max(
+        0.001,
+        Math.min(0.012, number)
+      );
+    },
+
+    setEnabled(value) {
+      this.enabled = !!value;
+      this.dragging = false;
+      this.pointerId = null;
+    },
+
+    reset() {
+      this.yaw = 0;
+      this.pitch = 0;
+
+      this.applyYaw();
+      this.applyPitch();
+    },
+
+    destroy() {
+      if (this.element) {
+        this.element.removeEventListener(
+          "pointerdown",
+          this.onPointerDown
+        );
+
+        this.element.removeEventListener(
+          "contextmenu",
+          this.onContextMenu
+        );
       }
 
-      @media (max-height: 420px) {
-        #lwStick {
-          width: 108px !important;
-          height: 108px !important;
-          bottom: 12px !important;
-        }
+      window.removeEventListener(
+        "pointermove",
+        this.onPointerMove
+      );
 
-        #lwKnob {
-          left: 29px !important;
-          top: 29px !important;
-        }
+      window.removeEventListener(
+        "pointerup",
+        this.onPointerUp
+      );
 
-        #lwSprint {
-          bottom: 12px !important;
-          right: 88px !important;
-        }
+      window.removeEventListener(
+        "pointercancel",
+        this.onPointerUp
+      );
 
-        #lwJump {
-          bottom: 88px !important;
-          right: 12px !important;
-        }
-
-        #lwLook {
-          top: 64px;
-          bottom: 158px;
-        }
-      }
-    `;
-
-    document.head.appendChild(style);
-
-    const look = document.createElement("div");
-    look.id = "lwLook";
-    look.innerHTML =
-      '<div id="lwLookHint">RIGHT SIDE DRAG = CAMERA</div>';
-
-    controls.appendChild(look);
-
-    let activePointer = null;
-    let lastX = 0;
-
-    look.addEventListener("pointerdown", function (event) {
-      if (activePointer !== null) return;
-
-      activePointer = event.pointerId;
-      lastX = event.clientX;
-
-      if (look.setPointerCapture) {
-        look.setPointerCapture(event.pointerId);
+      if (
+        this.player &&
+        this.originalUpdateCamera
+      ) {
+        this.player.updateCamera =
+          this.originalUpdateCamera;
       }
 
-      event.preventDefault();
-    });
-
-    look.addEventListener("pointermove", function (event) {
-      if (activePointer !== event.pointerId) return;
-
-      const dx = event.clientX - lastX;
-      lastX = event.clientX;
-
-      P.cameraYaw = (P.cameraYaw || 0) - dx * 0.008;
-
-      event.preventDefault();
-    });
-
-    function stopCamera(event) {
-      if (activePointer === event.pointerId) {
-        activePointer = null;
-      }
+      this.originalUpdateCamera = null;
+      this.dragging = false;
+      this.pointerId = null;
+      this.initialized = false;
+      this.enabled = false;
     }
-
-    look.addEventListener("pointerup", stopCamera);
-    look.addEventListener("pointercancel", stopCamera);
-    look.addEventListener("lostpointercapture", stopCamera);
   };
 
-  // Camera position PlayerCharacters.js ke paas rahegi.
-  console.log("Little World CameraControls V3 ready ❤️");
+  api.CameraControls = CameraControls;
+  window.CameraControls = CameraControls;
+
+  console.log(
+    "Little World CameraControls V4 registered ❤️"
+  );
+
 })();
