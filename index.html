@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -54,17 +53,17 @@ body:not(.lw-game-started) #lwControls,body:not(.lw-game-started) #lwLook{displa
 
 <!-- LITTLE WORLD MODULES -->
 <script src="./Roads.js?v=6"></script>
-<script src="./Buildings.js?v=15"></script>
+<script src="./Buildings.js?v=16"></script>
 <script src="./Sky.js?v=15"></script>
 <script src="./Ground.js?v=11"></script>
 <script src="./CityObjects.js?v=18"></script>
 <script src="./People.js?v=22"></script>
 
 <!-- PLAYER SYSTEM -->
-<script src="./PlayerCharacters.js?v=27"></script>
-<script src="./CameraControls.js?v=3"></script>
+<script src="./PlayerCharacters.js?v=28"></script>
+<script src="./CameraControls.js?v=4"></script>
 <script src="./CityMap.js?v=1"></script>
-<script src="./World.js?v=7"></script>
+<script src="./World.js?v=8"></script>
 </head>
 
 <body>
@@ -300,7 +299,7 @@ function animate(time){
   if(time-lastFrame<FPS_INTERVAL)return;
 
   const delta=lastFrame
-    ?Math.min((time-lastFrame)/1000,0.1)
+    ?Math.min(Math.max((time-lastFrame)/1000,0),0.05)
     :0;
 
   lastFrame=time;
