@@ -1,5 +1,4 @@
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V27
-   Fresh replacement for the existing index.html integration.
+/* LITTLE WORLD ❤️ PLAYER CHARACTERS V28
    Three.js r128 + FBXLoader
    Male: Athletic_man (4).fbx
    Female: Athletic_man (3).fbx
@@ -11,7 +10,7 @@
   const api = window.LittleWorld = window.LittleWorld || {};
 
   if (!T) {
-    console.error("Little World V27: Three.js load nahi hua.");
+    console.error("Little World V28: Three.js load nahi hua.");
     return;
   }
 
@@ -36,6 +35,10 @@
     cameraHeight: 2.8,
     cameraLookHeight: 1.25,
     cameraInitialized: false,
+    cameraTargetRig: new T.Object3D(),
+    cameraTargetPosition: new T.Vector3(),
+    cameraLookTarget: new T.Vector3(),
+    collisionRadius: 0.48,
 
     walkTime: 0,
     uiBuilt: false,
@@ -285,12 +288,11 @@
           this.buildUI();
 
           window.dispatchEvent(new CustomEvent("lw-players-ready"));
-          console.log("Little World PlayerCharacters V27 ready ❤️");
+          console.log("Little World PlayerCharacters V28 ready ❤️");
         })
         .catch(error => {
           if (token !== this._loadToken) return;
 
-          // Invalidate any second model request still completing after a failure.
           this._loadToken += 1;
           this.loading = false;
           this.ready = false;
@@ -371,7 +373,7 @@
         <div id="lwStick"><div id="lwKnob"></div></div>
         <button type="button" class="lwAction" id="lwSprint">RUN</button>
         <button type="button" class="lwAction" id="lwJump">JUMP</button>
-        <button type="button" class="lwAction" id="lwSwitch">CHANGE</button>
+        <button type="button" id="lwSwitch">CHANGE</button>
       `;
       document.body.appendChild(controls);
 
@@ -395,7 +397,6 @@
       });
 
       this.bindKeyboard();
-      // Selection UI is opened by index.html only after START GAME.
     },
 
     bindKeyboard() {
@@ -559,27 +560,33 @@
       const position = this.selected.object.position;
       const yaw = Number(this.cameraYaw) || 0;
       const distance = this.cameraDistance;
+      const target = this.cameraTargetPosition;
+      const lookTarget = this.cameraLookTarget;
 
-      const target = new T.Vector3(
+      target.set(
         position.x - Math.sin(yaw) * distance,
         position.y + this.cameraHeight,
         position.z - Math.cos(yaw) * distance
       );
-
-      const lookTarget = new T.Vector3(
+      lookTarget.set(
         position.x,
         position.y + this.cameraLookHeight,
         position.z
       );
 
+      const targetRig = this.cameraTargetRig;
+      targetRig.position.copy(target);
+      targetRig.up.copy(this.camera.up);
+      targetRig.lookAt(lookTarget);
+
       if (!this.cameraInitialized || dt >= 1) {
         this.camera.position.copy(target);
-        this.camera.lookAt(lookTarget);
+        this.camera.quaternion.copy(targetRig.quaternion);
         this.cameraInitialized = true;
       } else {
-        const alpha = 1 - Math.exp(-8 * Math.max(0, dt));
+        const alpha = 1 - Math.exp(-7.5 * Math.max(0, dt));
         this.camera.position.lerp(target, alpha);
-        this.camera.lookAt(lookTarget);
+        this.camera.quaternion.slerp(targetRig.quaternion, alpha);
       }
     },
 
@@ -599,171 +606,23 @@
       context.save();
       context.translate(width / 2 - position.x * scale, height / 2 - position.z * scale);
 
-      context.strokeStyle = "#292e32";
-      context.lineWidth = 14 * scale;
-      for (let value = -300; value <= 300; value += 60) {
-        context.beginPath();
+              context.beginPath();
         context.moveTo(value * scale, -300 * scale);
-context.lineTo(value * scale, 300 * scale);
-context.stroke();
+        context.lineTo(value * scale, 300 * scale);
+        context.stroke();
 
-context.beginPath();
-context.moveTo(-300 * scale, value * scale);
-context.lineTo(300 * scale, value * scale);
-context.stroke();
-}
-
-this.places.forEach(place => {
-  context.fillStyle = "#e6bd65";
-  context.fillRect(
-    place.x * scale - 4,
-    place.z * scale - 4,
-    8,
-    8
-  );
-});
-
-context.restore();
-
-context.save();
-context.translate(width / 2, height / 2);
-context.rotate(-this.selected.object.rotation.y);
-context.fillStyle = "#35d8ff";
-context.beginPath();
-context.moveTo(0, -12);
-context.lineTo(-8, 9);
-context.lineTo(0, 5);
-context.lineTo(8, 9);
-context.closePath();
-context.fill();
-context.restore();
-
-let nearest = null;
-let nearestDistance = Infinity;
-
-this.places.forEach(place => {
-  const distance = Math.hypot(
-    place.x - position.x,
-    place.z - position.z
-  );
-
-  if (distance < nearestDistance) {
-    nearestDistance = distance;
-    nearest = place;
-  }
-});
-
-if (this.locationLabel) {
-  this.locationLabel.textContent = nearest
-    ? (nearestDistance < 35 ? "YOU ARE AT: " : "NEAREST: ") + nearest.name
-    : "CITY";
-}
-},
-
-update(dt) {
-  if (!this.ready) return;
-
-  const delta = Math.min(Math.max(Number(dt) || 0, 0), 0.05);
-  this.mixers.forEach(mixer => mixer.update(delta));
-
-  const character = this.selected;
-  if (!character || !character.object) return;
-
-  const player = character.object;
-
-  const keyX = (this.keyboard.d || this.keyboard.arrowright ? 1 : 0) -
-    (this.keyboard.a || this.keyboard.arrowleft ? 1 : 0);
-
-  const keyZ = (this.keyboard.s || this.keyboard.arrowdown ? 1 : 0) -
-    (this.keyboard.w || this.keyboard.arrowup ? 1 : 0);
-
-  const moveX = Math.abs(this.moveX) > 0.02 ? this.moveX : keyX;
-  const moveZ = Math.abs(this.moveZ) > 0.02 ? this.moveZ : keyZ;
-
-  const magnitude = Math.hypot(moveX, moveZ);
-  const moving = magnitude > 0.08;
-  const running = this.sprint && moving;
-
-  if (moving) {
-    const normalizedX = moveX / Math.max(1, magnitude);
-    const normalizedZ = moveZ / Math.max(1, magnitude);
-    const speed = running ? 7 : 3.5;
-    const forward = -normalizedZ;
-    const side = normalizedX;
-    const yaw = Number(this.cameraYaw) || 0;
-    const sin = Math.sin(yaw);
-    const cos = Math.cos(yaw);
-
-    const dx = (side * cos + forward * sin) * speed * delta;
-    const dz = (side * sin - forward * cos) * speed * delta;
-
-    const blocked = typeof this.isMovementBlocked === "function"
-      ? this.isMovementBlocked(dx, dz)
-      : false;
-
-    if (!blocked) {
-      player.position.x += dx;
-      player.position.z += dz;
-
-      if (Math.abs(dx) + Math.abs(dz) > 0.0001) {
-        player.rotation.y = Math.atan2(dx, dz);
+        context.beginPath();
+        context.moveTo(-300 * scale, value * scale);
+        context.lineTo(300 * scale, value * scale);
+        context.stroke();
       }
-    }
-  }
 
-  if (!this.onGround) {
-    this.jumpVelocity -= 12 * delta;
-    player.position.y += this.jumpVelocity * delta;
-
-    if (player.position.y <= character.groundY) {
-      player.position.y = character.groundY;
-      this.jumpVelocity = 0;
-      this.onGround = true;
-    }
-  }
-
-  this.changeAnimation(
-    character,
-    running ? "run" : moving ? "walk" : "idle"
-  );
-
-  this.updateCamera(delta);
-
-  this.mapUpdateTimer += delta;
-
-  if (this.mapUpdateTimer >= 0.3) {
-    this.mapUpdateTimer = 0;
-    this.updateMap();
-  }
-},
-
-isMovementBlocked(dx, dz) {
-  if (!this.scene || !this.selected || !this.selected.object) return false;
-
-  const player = this.selected.object;
-  const nextX = player.position.x + dx;
-  const nextZ = player.position.z + dz;
-
-  if (typeof this.collisionCheck === "function") {
-    return !!this.collisionCheck(nextX, nextZ);
-  }
-
-  return false;
-}
-};
-
-api.playerCharacters = P;
-
-api.addPlayerCharacters = function (scene, camera) {
-  return P.addPlayerCharacters(scene, camera);
-};
-
-api.showPlayerSelection = function () {
-  P.showSelection();
-};
-
-window.PlayerCharacters = P;
-
-console.log("Little World PlayerCharacters V27 registered ❤️");
-
-})();
+      this.places.forEach(place => {
+        context.fillStyle = "#e6bd65";
+        context.fillRect(
+          place.x * scale - 4,
+          place.z * scale - 4,
+          8,
+          8
+        );
+      });
