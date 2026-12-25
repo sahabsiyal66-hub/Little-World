@@ -1,8 +1,12 @@
-/* LITTLE WORLD ❤️ PLAYER CHARACTERS V28
+
+/* =========================================================
+   LITTLE WORLD ❤️ PLAYER CHARACTERS V29
    Three.js r128 + FBXLoader
    Male: Athletic_man (4).fbx
    Female: Athletic_man (3).fbx
-*/
+   Complete Player System
+   ========================================================= */
+
 (function () {
   "use strict";
 
@@ -10,11 +14,12 @@
   const api = window.LittleWorld = window.LittleWorld || {};
 
   if (!T) {
-    console.error("Little World V28: Three.js load nahi hua.");
+    console.error("Little World V29: Three.js load nahi hua.");
     return;
   }
 
   const P = {
+    version: 29,
     scene: null,
     camera: null,
     characters: [],
@@ -38,7 +43,6 @@
     cameraTargetRig: new T.Object3D(),
     cameraTargetPosition: new T.Vector3(),
     cameraLookTarget: new T.Vector3(),
-    collisionRadius: 0.48,
 
     walkTime: 0,
     uiBuilt: false,
@@ -48,6 +52,7 @@
     mapUpdateTimer: 0,
     keyboard: Object.create(null),
     _loadToken: 0,
+    _keyboardBound: false,
 
     places: [
       { name: "SIYAL HOUSE", x: 30, z: 30 },
@@ -86,31 +91,42 @@
           return;
         }
 
-        const loader = new T.FBXLoader();
+        try {
+          const loader = new T.FBXLoader();
 
-        loader.load(
-          model.url,
-          object => {
-            if (!object || !object.isObject3D) {
-              reject(new Error(model.name.toUpperCase() + " FBX model empty hai."));
-              return;
+          loader.load(
+            model.url,
+            object => {
+              if (!object || !object.isObject3D) {
+                reject(new Error(
+                  model.name.toUpperCase() + " FBX model empty hai."
+                ));
+                return;
+              }
+
+              resolve({
+                root: object,
+                animations: Array.isArray(object.animations)
+                  ? object.animations
+                  : []
+              });
+            },
+            undefined,
+            error => {
+              const detail = error && error.message
+                ? error.message
+                : String(error || "Unknown error");
+
+              reject(new Error(
+                model.name.toUpperCase() +
+                " model load nahi hua: " +
+                model.url + " | " + detail
+              ));
             }
-
-            resolve({
-              root: object,
-              animations: Array.isArray(object.animations) ? object.animations : []
-            });
-          },
-          undefined,
-          error => {
-            console.error("Little World FBX load error:", model.url, error);
-            const detail = error && error.message ? error.message : String(error || "Unknown error");
-            reject(new Error(
-              model.name.toUpperCase() + " model load nahi hua: " +
-              model.url + " | " + detail
-            ));
-          }
-        );
+          );
+        } catch (error) {
+          reject(error);
+        }
       });
     },
 
@@ -120,7 +136,7 @@
       root.traverse(object => {
         if (!object.isMesh) return;
 
-        meshCount += 1;
+        meshCount++;
         object.castShadow = false;
         object.receiveShadow = false;
         object.frustumCulled = true;
@@ -136,8 +152,10 @@
         });
       });
 
-      if (meshCount === 0) {
-        throw new Error(model.name.toUpperCase() + " FBX mein mesh nahi mila.");
+      if (!meshCount) {
+        throw new Error(
+          model.name.toUpperCase() + " FBX mein mesh nahi mila."
+        );
       }
 
       root.rotation.set(0, 0, 0);
@@ -150,7 +168,9 @@
       bounds.getSize(size);
 
       if (!Number.isFinite(size.y) || size.y < 0.1) {
-        throw new Error(model.name.toUpperCase() + " model ki height invalid hai.");
+        throw new Error(
+          model.name.toUpperCase() + " model ki height invalid hai."
+        );
       }
 
       root.scale.multiplyScalar(model.height / size.y);
@@ -162,6 +182,7 @@
       root.position.x -= center.x;
       root.position.z -= center.z;
       root.position.y -= bounds.min.y;
+
       root.updateMatrixWorld(true);
 
       return root;
@@ -175,7 +196,9 @@
         procedural: true
       };
 
-      if (!Array.isArray(clips) || clips.length === 0) return rig;
+      if (!Array.isArray(clips) || !clips.length) {
+        return rig;
+      }
 
       const findClip = pattern => clips.find(clip =>
         pattern.test(String(clip && clip.name || ""))
@@ -194,7 +217,10 @@
       if (run) rig.actions.run = rig.mixer.clipAction(run);
       if (idle) rig.actions.idle = rig.mixer.clipAction(idle);
 
-      const first = rig.actions.idle || rig.actions.walk || rig.actions.run;
+      const first = rig.actions.idle ||
+        rig.actions.walk ||
+        rig.actions.run;
+
       if (first) {
         first.play();
         rig.activeAction = first;
@@ -204,20 +230,27 @@
     },
 
     changeAnimation(character, type) {
-      if (!character || !character.rig || character.rig.procedural) return;
+      if (!character || !character.rig ||
+          character.rig.procedural) return;
 
       const rig = character.rig;
       let next = rig.actions[type];
 
       if (!next && type === "run") next = rig.actions.walk;
-      if (!next && type === "idle") next = rig.actions.walk || rig.actions.run;
+      if (!next && type === "idle") {
+        next = rig.actions.walk || rig.actions.run;
+      }
+
       if (!next || next === rig.activeAction) return;
 
       next.reset();
       next.fadeIn(0.18);
       next.play();
 
-      if (rig.activeAction) rig.activeAction.fadeOut(0.18);
+      if (rig.activeAction) {
+        rig.activeAction.fadeOut(0.18);
+      }
+
       rig.activeAction = next;
     },
 
@@ -227,6 +260,7 @@
       if (token !== this._loadToken) return;
 
       const root = this.prepare(loaded.root, model);
+
       root.position.x += model.x;
       root.position.z = 0;
       root.visible = false;
@@ -241,14 +275,14 @@
       this.characters.push({
         name: model.name,
         object: root,
-        rig,
-        groundY
+        rig: rig,
+        groundY: groundY
       });
     },
 
     addPlayerCharacters(scene, camera) {
       if (!scene || !scene.isScene) {
-        this.error = "Player character system ko valid Three.js scene nahi mili.";
+        this.error = "Valid Three.js scene nahi mili.";
         return false;
       }
 
@@ -257,7 +291,7 @@
         return true;
       }
 
-      this._loadToken += 1;
+      this._loadToken++;
       const token = this._loadToken;
 
       this.scene = scene;
@@ -270,47 +304,59 @@
       this.error = null;
       this.cameraInitialized = false;
 
-      Promise.all(this.models.map(model => this.loadOne(model, token)))
-        .then(() => {
-          if (token !== this._loadToken) return;
+      Promise.all(
+        this.models.map(model => this.loadOne(model, token))
+      ).then(() => {
+        if (token !== this._loadToken) return;
 
-          if (this.characters.length !== this.models.length) {
-            throw new Error("Male aur female dono characters load nahi huay.");
-          }
-
-          this.characters.sort((a, b) =>
-            this.models.findIndex(m => m.name === a.name) -
-            this.models.findIndex(m => m.name === b.name)
+        if (this.characters.length !== this.models.length) {
+          throw new Error(
+            "Male aur female dono characters load nahi huay."
           );
+        }
 
-          this.loading = false;
-          this.ready = true;
-          this.buildUI();
+        this.characters.sort((a, b) =>
+          this.models.findIndex(m => m.name === a.name) -
+          this.models.findIndex(m => m.name === b.name)
+        );
 
-          window.dispatchEvent(new CustomEvent("lw-players-ready"));
-          console.log("Little World PlayerCharacters V28 ready ❤️");
-        })
-        .catch(error => {
-          if (token !== this._loadToken) return;
+        this.loading = false;
+        this.ready = true;
 
-          this._loadToken += 1;
-          this.loading = false;
-          this.ready = false;
-          this.error = error && error.message ? error.message : String(error);
+        this.buildUI();
 
-          this.characters.forEach(character => {
-            if (character.object && character.object.parent) {
-              character.object.parent.remove(character.object);
-            }
-          });
-          this.characters = [];
-          this.mixers = [];
+        window.dispatchEvent(
+          new CustomEvent("lw-players-ready")
+        );
 
-          console.error("Little World character error:", error);
-          window.dispatchEvent(new CustomEvent("lw-players-error", {
-            detail: this.error
-          }));
+        console.log("Little World PlayerCharacters V29 ready ❤️");
+
+      }).catch(error => {
+        if (token !== this._loadToken) return;
+
+        this._loadToken++;
+        this.loading = false;
+        this.ready = false;
+        this.error = error && error.message
+          ? error.message
+          : String(error);
+
+        this.characters.forEach(character => {
+          if (character.object && character.object.parent) {
+            character.object.parent.remove(character.object);
+          }
         });
+
+        this.characters = [];
+        this.mixers = [];
+
+        console.error("Little World character error:", error);
+
+        window.dispatchEvent(new CustomEvent(
+          "lw-players-error",
+          { detail: this.error }
+        ));
+      });
 
       return true;
     },
@@ -321,25 +367,81 @@
       this.uiBuilt = true;
 
       const style = document.createElement("style");
+
       style.textContent = `
-        #lwSelect{position:fixed;z-index:100001;left:50%;top:50%;transform:translate(-50%,-50%);display:none;gap:12px;padding:18px;background:rgba(8,20,29,.96);border:1px solid #d9b86c;border-radius:16px;color:#fff;text-align:center;font:bold 15px Arial;min-width:260px}
-        #lwSelect button{border:0;border-radius:10px;padding:13px 18px;background:#e6bd65;color:#14202a;font-weight:bold;font-size:16px;touch-action:manipulation}
-        #lwControls{position:fixed;z-index:90;inset:0;display:none;pointer-events:none;font-family:Arial,sans-serif}
-        #lwStick{position:absolute;left:22px;bottom:22px;width:116px;height:116px;border-radius:50%;background:rgba(12,25,35,.55);border:2px solid rgba(255,255,255,.8);pointer-events:auto;touch-action:none;z-index:20}
-        #lwKnob{position:absolute;left:33px;top:33px;width:46px;height:46px;border-radius:50%;background:rgba(230,189,101,.96);border:2px solid #fff;pointer-events:none}
-        .lwAction{position:absolute;right:22px;width:62px;height:62px;border-radius:50%;background:rgba(8,22,32,.9);color:#fff;border:2px solid #e6bd65;font-weight:900;pointer-events:auto;touch-action:none}
+        #lwSelect{
+          position:fixed;z-index:100001;left:50%;top:50%;
+          transform:translate(-50%,-50%);display:none;
+          gap:12px;padding:18px;background:rgba(8,20,29,.96);
+          border:1px solid #d9b86c;border-radius:16px;
+          color:#fff;text-align:center;font:bold 15px Arial;
+          min-width:260px
+        }
+        #lwSelect button{
+          border:0;border-radius:10px;padding:13px 18px;
+          background:#e6bd65;color:#14202a;
+          font-weight:bold;font-size:16px;
+          touch-action:manipulation
+        }
+        #lwControls{
+          position:fixed;z-index:90;inset:0;
+          display:none;pointer-events:none;font-family:Arial,sans-serif
+        }
+        #lwStick{
+          position:absolute;left:22px;bottom:22px;
+          width:116px;height:116px;border-radius:50%;
+          background:rgba(12,25,35,.55);
+          border:2px solid rgba(255,255,255,.8);
+          pointer-events:auto;touch-action:none;z-index:20
+        }
+        #lwKnob{
+          position:absolute;left:33px;top:33px;
+          width:46px;height:46px;border-radius:50%;
+          background:rgba(230,189,101,.96);
+          border:2px solid #fff;pointer-events:none
+        }
+        .lwAction{
+          position:absolute;right:22px;width:62px;height:62px;
+          border-radius:50%;background:rgba(8,22,32,.9);
+          color:#fff;border:2px solid #e6bd65;
+          font-weight:900;pointer-events:auto;touch-action:none
+        }
         #lwSprint{bottom:22px;right:96px}
         #lwJump{bottom:100px;right:22px}
-        #lwSwitch{top:18px;right:18px;width:auto;height:auto;padding:10px 13px;border-radius:10px;touch-action:manipulation}
-        #lwHint{position:absolute;top:20px;left:50%;transform:translateX(-50%);color:#fff;background:rgba(0,0,0,.62);padding:8px 12px;border-radius:9px;font-size:12px;white-space:nowrap}
-        #lwMapBox{position:absolute;top:15px;left:15px;width:150px;height:150px;border:2px solid #e6bd65;border-radius:12px;overflow:hidden;background:rgba(5,15,20,.85);pointer-events:none}
-        #lwMapTitle{position:absolute;top:3px;left:0;right:0;color:#fff;font:bold 10px Arial;text-align:center;z-index:2}
+        #lwSwitch{
+          position:absolute;top:18px;right:18px;width:auto;
+          height:auto;padding:10px 13px;border-radius:10px;
+          pointer-events:auto;touch-action:manipulation
+        }
+        #lwHint{
+          position:absolute;top:20px;left:50%;
+          transform:translateX(-50%);color:#fff;
+          background:rgba(0,0,0,.62);padding:8px 12px;
+          border-radius:9px;font-size:12px;white-space:nowrap
+        }
+        #lwMapBox{
+          position:absolute;top:15px;left:15px;
+          width:150px;height:150px;border:2px solid #e6bd65;
+          border-radius:12px;overflow:hidden;
+          background:rgba(5,15,20,.85);pointer-events:none
+        }
+        #lwMapTitle{
+          position:absolute;top:3px;left:0;right:0;
+          color:#fff;font:bold 10px Arial;text-align:center;
+          z-index:2;pointer-events:none
+        }
         #lwMap{width:100%;height:100%;display:block}
-        #lwPlaceName{position:absolute;top:175px;left:15px;max-width:190px;padding:7px 9px;border-radius:7px;color:#fff;background:rgba(0,0,0,.72);font:bold 11px Arial;pointer-events:none}
+        #lwPlaceName{
+          position:absolute;top:175px;left:15px;
+          max-width:190px;padding:7px 9px;border-radius:7px;
+          color:#fff;background:rgba(0,0,0,.72);
+          font:bold 11px Arial;pointer-events:none
+        }
         @media(max-width:600px){
           #lwMapBox{width:112px;height:112px;top:8px;left:8px}
           #lwPlaceName{top:126px;left:8px;max-width:145px;font-size:10px}
-          #lwHint{top:8px;font-size:10px;max-width:42vw;white-space:normal;text-align:center}
+          #lwHint{top:8px;font-size:10px;max-width:42vw;
+            white-space:normal;text-align:center}
           #lwStick{width:100px;height:100px;left:14px;bottom:14px}
           #lwKnob{left:27px;top:27px;width:42px;height:42px}
           .lwAction{width:55px;height:55px;font-size:11px}
@@ -348,6 +450,7 @@
           #lwSwitch{top:8px;right:8px}
         }
       `;
+
       document.head.appendChild(style);
 
       const select = document.createElement("div");
@@ -359,10 +462,12 @@
           <button type="button" id="lwFemale">FEMALE</button>
         </div>
       `;
+
       document.body.appendChild(select);
 
       const controls = document.createElement("div");
       controls.id = "lwControls";
+
       controls.innerHTML = `
         <div id="lwMapBox">
           <div id="lwMapTitle">LITTLE WORLD MAP</div>
@@ -375,28 +480,62 @@
         <button type="button" class="lwAction" id="lwJump">JUMP</button>
         <button type="button" id="lwSwitch">CHANGE</button>
       `;
+
       document.body.appendChild(controls);
 
       this.mapCanvas = document.getElementById("lwMap");
-      this.mapContext = this.mapCanvas ? this.mapCanvas.getContext("2d") : null;
+      this.mapContext = this.mapCanvas
+        ? this.mapCanvas.getContext("2d")
+        : null;
+
       this.locationLabel = document.getElementById("lwPlaceName");
 
-      document.getElementById("lwMale").addEventListener("click", () => this.select("male"));
-      document.getElementById("lwFemale").addEventListener("click", () => this.select("female"));
-      document.getElementById("lwSwitch").addEventListener("click", () => this.showSelection());
+      document.getElementById("lwMale").addEventListener(
+        "click",
+        () => this.select("male")
+      );
+
+      document.getElementById("lwFemale").addEventListener(
+        "click",
+        () => this.select("female")
+      );
+
+      document.getElementById("lwSwitch").addEventListener(
+        "click",
+        () => this.showSelection()
+      );
 
       this.bindJoystick();
-      this.bindHoldButton("lwSprint", value => { this.sprint = value; });
 
-      document.getElementById("lwJump").addEventListener("pointerdown", event => {
-        event.preventDefault();
-        if (this.selected && this.onGround) {
-          this.jumpVelocity = 4.8;
-          this.onGround = false;
+      this.bindHoldButton(
+        "lwSprint",
+        value => { this.sprint = value; }
+      );
+
+      document.getElementById("lwJump").addEventListener(
+        "pointerdown",
+        event => {
+          event.preventDefault();
+
+          if (this.selected && this.onGround) {
+            this.jumpVelocity = 4.8;
+            this.onGround = false;
+          }
         }
-      });
+      );
 
       this.bindKeyboard();
+
+      if (
+        api.CameraControls &&
+        typeof api.CameraControls.init === "function"
+      ) {
+        const canvas = document.querySelector("#game canvas");
+
+        if (canvas && this.camera) {
+          api.CameraControls.init(this.camera, canvas, this);
+        }
+      }
     },
 
     bindKeyboard() {
@@ -405,20 +544,30 @@
 
       window.addEventListener("keydown", event => {
         const key = String(event.key || "").toLowerCase();
-        if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", " "].includes(key)) {
+
+        if ([
+          "w", "a", "s", "d",
+          "arrowup", "arrowdown",
+          "arrowleft", "arrowright",
+          "shift", " "
+        ].includes(key)) {
           event.preventDefault();
         }
+
         this.keyboard[key] = true;
+
         if (key === " " && this.selected && this.onGround) {
           this.jumpVelocity = 4.8;
           this.onGround = false;
         }
+
         if (key === "shift") this.sprint = true;
       }, { passive: false });
 
       window.addEventListener("keyup", event => {
         const key = String(event.key || "").toLowerCase();
         this.keyboard[key] = false;
+
         if (key === "shift") this.sprint = false;
       });
 
@@ -435,6 +584,7 @@
 
       const select = document.getElementById("lwSelect");
       const controls = document.getElementById("lwControls");
+
       if (!select || !controls) return;
 
       select.style.display = "grid";
@@ -443,14 +593,19 @@
       this.moveX = 0;
       this.moveZ = 0;
       this.sprint = false;
+
       this.characters.forEach(character => {
         character.object.visible = false;
       });
+
       this.selected = null;
     },
 
     select(name) {
-      const found = this.characters.find(character => character.name === name);
+      const found = this.characters.find(
+        character => character.name === name
+      );
+
       if (!found) return;
 
       this.characters.forEach(character => {
@@ -467,11 +622,13 @@
       this.onGround = true;
       this.sprint = false;
       this.walkTime = 0;
+
       this.cameraYaw = found.object.rotation.y;
       this.cameraInitialized = false;
 
       const select = document.getElementById("lwSelect");
       const controls = document.getElementById("lwControls");
+
       if (select) select.style.display = "none";
       if (controls) controls.style.display = "block";
 
@@ -488,6 +645,7 @@
         event.preventDefault();
         callback(true);
       };
+
       const up = event => {
         event.preventDefault();
         callback(false);
@@ -497,6 +655,7 @@
       element.addEventListener("pointerup", up);
       element.addEventListener("pointercancel", up);
       element.addEventListener("lostpointercapture", up);
+
       window.addEventListener("pointerup", up);
       window.addEventListener("pointercancel", up);
     },
@@ -504,17 +663,25 @@
     bindJoystick() {
       const pad = document.getElementById("lwStick");
       const knob = document.getElementById("lwKnob");
+
       if (!pad || !knob) return;
 
       let activePointer = null;
 
       const setPosition = event => {
         const rect = pad.getBoundingClientRect();
+
         const centerX = rect.left + rect.width / 2;
         const centerY = rect.top + rect.height / 2;
+
         let dx = event.clientX - centerX;
         let dy = event.clientY - centerY;
-        const max = Math.max(1, Math.min(rect.width, rect.height) * 0.36);
+
+        const max = Math.max(
+          1,
+          Math.min(rect.width, rect.height) * 0.36
+        );
+
         const length = Math.hypot(dx, dy);
 
         if (length > max) {
@@ -522,34 +689,48 @@
           dy = dy / length * max;
         }
 
-        knob.style.transform = "translate(" + dx + "px," + dy + "px)";
+        knob.style.transform =
+          "translate(" + dx + "px," + dy + "px)";
+
         this.moveX = dx / max;
         this.moveZ = dy / max;
       };
 
       pad.addEventListener("pointerdown", event => {
         event.preventDefault();
+
         if (activePointer !== null) return;
+
         activePointer = event.pointerId;
-        if (pad.setPointerCapture) pad.setPointerCapture(event.pointerId);
+
+        if (pad.setPointerCapture) {
+          pad.setPointerCapture(event.pointerId);
+        }
+
         setPosition(event);
       });
 
       pad.addEventListener("pointermove", event => {
         if (activePointer !== event.pointerId) return;
+
         event.preventDefault();
         setPosition(event);
       });
 
       const end = event => {
-        if (activePointer !== null && event.pointerId !== undefined && event.pointerId !== activePointer) return;
+        if (
+          activePointer !== null &&
+          event.pointerId !== undefined &&
+          event.pointerId !== activePointer
+        ) return;
+
         activePointer = null;
         this.moveX = 0;
         this.moveZ = 0;
         knob.style.transform = "translate(0,0)";
       };
 
-      pad.addEventListener("pointerup", end);
+            pad.addEventListener("pointerup", end);
       pad.addEventListener("pointercancel", end);
       pad.addEventListener("lostpointercapture", end);
     },
@@ -560,6 +741,7 @@
       const position = this.selected.object.position;
       const yaw = Number(this.cameraYaw) || 0;
       const distance = this.cameraDistance;
+
       const target = this.cameraTargetPosition;
       const lookTarget = this.cameraLookTarget;
 
@@ -568,6 +750,7 @@
         position.y + this.cameraHeight,
         position.z - Math.cos(yaw) * distance
       );
+
       lookTarget.set(
         position.x,
         position.y + this.cameraLookHeight,
@@ -604,9 +787,16 @@
       context.fillRect(0, 0, width, height);
 
       context.save();
-      context.translate(width / 2 - position.x * scale, height / 2 - position.z * scale);
+      context.translate(
+        width / 2 - position.x * scale,
+        height / 2 - position.z * scale
+      );
 
-              context.beginPath();
+      context.strokeStyle = "rgba(190,205,190,0.35)";
+      context.lineWidth = 5;
+
+      for (let value = -300; value <= 300; value += 60) {
+        context.beginPath();
         context.moveTo(value * scale, -300 * scale);
         context.lineTo(value * scale, 300 * scale);
         context.stroke();
@@ -626,3 +816,37 @@
           8
         );
       });
+
+      context.beginPath();
+      context.fillStyle = "#ffffff";
+      context.arc(0, 0, 7, 0, Math.PI * 2);
+      context.fill();
+
+      context.strokeStyle = "#e6bd65";
+      context.lineWidth = 2;
+      context.stroke();
+
+      context.restore();
+
+      let nearest = null;
+      let nearestDistance = Infinity;
+
+      this.places.forEach(place => {
+        const distance = Math.hypot(
+          position.x - place.x,
+          position.z - place.z
+        );
+
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearest = place;
+        }
+      });
+
+      if (this.locationLabel) {
+        this.locationLabel.textContent =
+          nearest && nearestDistance < 65
+            ? nearest.name
+            : "LITTLE WORLD CITY";
+      }
+    },
