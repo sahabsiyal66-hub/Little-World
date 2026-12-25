@@ -850,3 +850,98 @@
             : "LITTLE WORLD CITY";
       }
     },
+    update(delta) {
+      if (!this.ready || !this.selected) return;
+
+      const dt = Math.min(Math.max(Number(delta) || 0, 0), 0.05);
+
+      let inputX = this.moveX;
+      let inputZ = this.moveZ;
+
+      const keys = this.keyboard;
+
+      if (keys.a || keys.arrowleft) inputX -= 1;
+      if (keys.d || keys.arrowright) inputX += 1;
+      if (keys.w || keys.arrowup) inputZ -= 1;
+      if (keys.s || keys.arrowdown) inputZ += 1;
+
+      const inputLength = Math.hypot(inputX, inputZ);
+
+      if (inputLength > 1) {
+        inputX /= inputLength;
+        inputZ /= inputLength;
+      }
+
+      const moving = Math.hypot(inputX, inputZ) > 0.08;
+      const yaw = Number(this.cameraYaw) || 0;
+
+      if (moving) {
+        const worldX =
+          inputX * Math.cos(yaw) +
+          inputZ * Math.sin(yaw);
+
+        const worldZ =
+          -inputX * Math.sin(yaw) +
+          inputZ * Math.cos(yaw);
+
+        const speed = this.sprint ? 5.5 : 3.2;
+
+        this.selected.object.position.x += worldX * speed * dt;
+        this.selected.object.position.z += worldZ * speed * dt;
+
+        this.selected.object.rotation.y =
+          Math.atan2(-worldX, -worldZ);
+
+        this.walkTime += dt;
+
+        this.changeAnimation(
+          this.selected,
+          this.sprint ? "run" : "walk"
+        );
+      } else {
+        this.changeAnimation(this.selected, "idle");
+      }
+
+      if (!this.onGround) {
+        this.jumpVelocity -= 12 * dt;
+        this.selected.object.position.y += this.jumpVelocity * dt;
+
+        if (this.selected.object.position.y <= this.selected.groundY) {
+          this.selected.object.position.y = this.selected.groundY;
+          this.jumpVelocity = 0;
+          this.onGround = true;
+        }
+      }
+
+      this.mixers.forEach(mixer => {
+        mixer.update(dt);
+      });
+
+      this.updateCamera(dt);
+
+      this.mapUpdateTimer += dt;
+
+      if (this.mapUpdateTimer >= 0.25) {
+        this.mapUpdateTimer = 0;
+        this.updateMap();
+      }
+    }
+  };
+
+  api.playerCharacters = P;
+
+  api.addPlayerCharacters = function(scene, camera) {
+    return P.addPlayerCharacters(scene, camera);
+  };
+
+  api.showPlayerSelection = function() {
+    P.showSelection();
+  };
+
+  api.selectPlayerCharacter = function(name) {
+    P.select(name);
+  };
+
+  window.PlayerCharacters = P;
+
+})();
