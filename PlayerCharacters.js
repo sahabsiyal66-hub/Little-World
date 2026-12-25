@@ -1,4 +1,3 @@
-
 /* =========================================================
    LITTLE WORLD ❤️ PLAYER CHARACTERS V30
    Three.js r128 + FBXLoader
@@ -46,7 +45,6 @@
     collisionRaycaster: new T.Raycaster(),
     collisionDirection: new T.Vector3(),
     collisionOrigin: new T.Vector3(),
-    collisionSafePosition: new T.Vector3(),
     playerRadius: 0.48,
     cameraCollisionPadding: 0.32,
 
@@ -335,7 +333,7 @@
           new CustomEvent("lw-players-ready")
         );
 
-        console.log("Little World PlayerCharacters V30 ready ❤️");
+        console.log("Little World PlayerCharacters V29 ready ❤️");
 
       }).catch(error => {
         if (token !== this._loadToken) return;
@@ -666,7 +664,7 @@
       window.addEventListener("pointercancel", up);
     },
 
-    bindJoystick() {
+        bindJoystick() {
       const pad = document.getElementById("lwStick");
       const knob = document.getElementById("lwKnob");
 
@@ -691,66 +689,8 @@
         const length = Math.hypot(dx, dy);
 
         if (length > max) {
-          dx = dx / length * max;
-          dy = dy / length * max;
-        }
-
-        knob.style.transform =
-          "translate(" + dx + "px," + dy + "px)";
-
-        this.moveX = dx / max;
-        this.moveZ = dy / max;
-      };
-
-      pad.addEventListener("pointerdown", event => {
-        event.preventDefault();
-
-        if (activePointer !== null) return;
-
-        activePointer = event.pointerId;
-
-        if (pad.setPointerCapture) {
-          pad.setPointerCapture(event.pointerId);
-        }
-
-        setPosition(event);
-      });
-
-      pad.addEventListener("pointermove", event => {
-        if (activePointer !== event.pointerId) return;
-
-        event.preventDefault();
-        setPosition(event);
-      });
-
-      
-    bindJoystick() {
-      const pad = document.getElementById("lwStick");
-      const knob = document.getElementById("lwKnob");
-
-      if (!pad || !knob) return;
-
-      let activePointer = null;
-
-      const setPosition = event => {
-        const rect = pad.getBoundingClientRect();
-
-        const centerX = rect.left + rect.width / 2;
-        const centerY = rect.top + rect.height / 2;
-
-        let dx = event.clientX - centerX;
-        let dy = event.clientY - centerY;
-
-        const max = Math.max(
-          1,
-          Math.min(rect.width, rect.height) * 0.36
-        );
-
-        const length = Math.hypot(dx, dy);
-
-        if (length > max) {
-          dx = dx / length * max;
-          dy = dy / length * max;
+          dx = (dx / length) * max;
+          dy = (dy / length) * max;
         }
 
         knob.style.transform =
@@ -786,11 +726,14 @@
           activePointer !== null &&
           event.pointerId !== undefined &&
           event.pointerId !== activePointer
-        ) return;
+        ) {
+          return;
+        }
 
         activePointer = null;
         this.moveX = 0;
         this.moveZ = 0;
+
         knob.style.transform = "translate(0,0)";
       };
 
@@ -798,3 +741,214 @@
       pad.addEventListener("pointercancel", end);
       pad.addEventListener("lostpointercapture", end);
     },
+       updateCamera(dt) {
+      if (!this.selected || !this.camera) return;
+
+      const position = this.selected.object.position;
+      const yaw = Number(this.cameraYaw) || 0;
+      const distance = this.cameraDistance;
+
+      const target = this.cameraTargetPosition;
+      const lookTarget = this.cameraLookTarget;
+
+      target.set(
+        position.x - Math.sin(yaw) * distance,
+        position.y + this.cameraHeight,
+        position.z - Math.cos(yaw) * distance
+      );
+
+      lookTarget.set(
+        position.x,
+        position.y + this.cameraLookHeight,
+        position.z
+      );
+
+      const targetRig = this.cameraTargetRig;
+      targetRig.position.copy(target);
+      targetRig.up.copy(this.camera.up);
+      targetRig.lookAt(lookTarget);
+
+      if (!this.cameraInitialized || dt >= 1) {
+        this.camera.position.copy(target);
+        this.camera.quaternion.copy(targetRig.quaternion);
+        this.cameraInitialized = true;
+      } else {
+        const alpha = 1 - Math.exp(-7.5 * Math.max(0, dt));
+        this.camera.position.lerp(target, alpha);
+        this.camera.quaternion.slerp(targetRig.quaternion, alpha);
+      }
+    },
+
+    updateMap() {
+      if (!this.mapContext || !this.selected) return;
+
+      const context = this.mapContext;
+      const width = this.mapCanvas.width;
+      const height = this.mapCanvas.height;
+      const scale = 0.42;
+      const position = this.selected.object.position;
+
+      context.clearRect(0, 0, width, height);
+      context.fillStyle = "#354d3d";
+      context.fillRect(0, 0, width, height);
+
+      context.save();
+      context.translate(
+        width / 2 - position.x * scale,
+        height / 2 - position.z * scale
+      );
+
+      context.strokeStyle = "rgba(190,205,190,0.35)";
+      context.lineWidth = 5;
+
+      for (let value = -300; value <= 300; value += 60) {
+        context.beginPath();
+        context.moveTo(value * scale, -300 * scale);
+        context.lineTo(value * scale, 300 * scale);
+        context.stroke();
+
+        context.beginPath();
+        context.moveTo(-300 * scale, value * scale);
+        context.lineTo(300 * scale, value * scale);
+        context.stroke();
+      }
+
+      this.places.forEach(place => {
+        context.fillStyle = "#e6bd65";
+        context.fillRect(
+          place.x * scale - 4,
+          place.z * scale - 4,
+          8,
+          8
+        );
+      });
+
+      context.beginPath();
+      context.fillStyle = "#ffffff";
+      context.arc(0, 0, 7, 0, Math.PI * 2);
+      context.fill();
+
+      context.strokeStyle = "#e6bd65";
+      context.lineWidth = 2;
+      context.stroke();
+
+      context.restore();
+
+      let nearest = null;
+      let nearestDistance = Infinity;
+
+      this.places.forEach(place => {
+        const distance = Math.hypot(
+          position.x - place.x,
+          position.z - place.z
+        );
+
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearest = place;
+        }
+      });
+
+      if (this.locationLabel) {
+        this.locationLabel.textContent =
+          nearest && nearestDistance < 65
+            ? nearest.name
+            : "LITTLE WORLD CITY";
+      }
+    },
+
+    update(delta) {
+      if (!this.ready || !this.selected) return;
+
+      const dt = Math.min(Math.max(Number(delta) || 0, 0), 0.05);
+
+      let inputX = this.moveX;
+      let inputZ = this.moveZ;
+
+      const keys = this.keyboard;
+
+      if (keys.a || keys.arrowleft) inputX -= 1;
+      if (keys.d || keys.arrowright) inputX += 1;
+      if (keys.w || keys.arrowup) inputZ -= 1;
+      if (keys.s || keys.arrowdown) inputZ += 1;
+
+      const inputLength = Math.hypot(inputX, inputZ);
+
+      if (inputLength > 1) {
+        inputX /= inputLength;
+        inputZ /= inputLength;
+      }
+
+      const moving = Math.hypot(inputX, inputZ) > 0.08;
+      const yaw = Number(this.cameraYaw) || 0;
+
+      if (moving) {
+        const worldX =
+          inputX * Math.cos(yaw) +
+          inputZ * Math.sin(yaw);
+
+        const worldZ =
+          -inputX * Math.sin(yaw) +
+          inputZ * Math.cos(yaw);
+
+        const speed = this.sprint ? 5.5 : 3.2;
+
+        this.selected.object.position.x += worldX * speed * dt;
+        this.selected.object.position.z += worldZ * speed * dt;
+
+        this.selected.object.rotation.y =
+          Math.atan2(-worldX, -worldZ);
+
+        this.walkTime += dt;
+
+        this.changeAnimation(
+          this.selected,
+          this.sprint ? "run" : "walk"
+        );
+      } else {
+        this.changeAnimation(this.selected, "idle");
+      }
+
+      if (!this.onGround) {
+        this.jumpVelocity -= 12 * dt;
+        this.selected.object.position.y += this.jumpVelocity * dt;
+
+        if (this.selected.object.position.y <= this.selected.groundY) {
+          this.selected.object.position.y = this.selected.groundY;
+          this.jumpVelocity = 0;
+          this.onGround = true;
+        }
+      }
+
+      this.mixers.forEach(mixer => {
+        mixer.update(dt);
+      });
+
+      this.updateCamera(dt);
+
+      this.mapUpdateTimer += dt;
+
+      if (this.mapUpdateTimer >= 0.25) {
+        this.mapUpdateTimer = 0;
+        this.updateMap();
+      }
+    }
+  };
+
+  api.playerCharacters = P;
+
+  api.addPlayerCharacters = function(scene, camera) {
+    return P.addPlayerCharacters(scene, camera);
+  };
+
+  api.showPlayerSelection = function() {
+    P.showSelection();
+  };
+
+  api.selectPlayerCharacter = function(name) {
+    P.select(name);
+  };
+
+  window.PlayerCharacters = P;
+
+})();  
