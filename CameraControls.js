@@ -1,7 +1,7 @@
 
 /* =========================================================
    LITTLE WORLD ❤️
-   CameraControls.js V4 FIXED
+   CameraControls.js V5 FIXED
    Three.js r128 Compatible
    Smooth Mobile + PC Camera Controls
    ========================================================= */
@@ -12,7 +12,7 @@
   const api = window.LittleWorld = window.LittleWorld || {};
 
   const CameraControls = {
-    version: 4,
+    version: 5,
     enabled: false,
     initialized: false,
 
@@ -35,6 +35,8 @@
 
     dragging: false,
     originalUpdateCamera: null,
+    pitchOrigin: null,
+    pitchDirection: null,
 
     init(camera, element, player) {
       if (this.initialized) {
@@ -56,7 +58,7 @@
       this.bindEvents();
       this.connectPlayer();
 
-      console.log("Little World CameraControls V4 ready ❤️");
+      console.log("Little World CameraControls V5 ready ❤️");
 
       return true;
     },
@@ -95,7 +97,7 @@
     bindEvents() {
       const el = this.element;
 
-      el.style.touchAction = "pan-y";
+      el.style.touchAction = "none";
 
       this.onPointerDown =
         this.handlePointerDown.bind(this);
@@ -259,14 +261,41 @@
       const verticalOffset =
         Math.sin(this.pitch) * distance;
 
-      this.camera.position.y =
-        position.y +
-        baseHeight +
-        verticalOffset;
+      const lookHeight = position.y + targetHeight;
+      const candidateY = position.y + baseHeight + verticalOffset;
+      const origin = this.pitchOrigin || (this.pitchOrigin = new window.THREE.Vector3());
+      const direction = this.pitchDirection || (this.pitchDirection = new window.THREE.Vector3());
 
-      const lookHeight =
-        position.y +
-        targetHeight;
+      origin.set(position.x, lookHeight, position.z);
+      direction.set(
+        this.camera.position.x - origin.x,
+        candidateY - origin.y,
+        this.camera.position.z - origin.z
+      );
+
+      const desiredDistance = direction.length();
+      if (desiredDistance > 0.001) {
+        direction.normalize();
+        let safeDistance = desiredDistance;
+
+        if (typeof this.player.getCollisionHits === "function") {
+          const hits = this.player.getCollisionHits(
+            origin,
+            direction,
+            desiredDistance
+          );
+          if (hits.length) {
+            safeDistance = Math.max(0.65, hits[0].distance - 0.32);
+          }
+        }
+
+        const finalDistance = Math.min(desiredDistance, safeDistance);
+        this.camera.position.set(
+          origin.x + direction.x * finalDistance,
+          origin.y + direction.y * finalDistance,
+          origin.z + direction.z * finalDistance
+        );
+      }
 
       this.camera.lookAt(
         position.x,
@@ -348,7 +377,7 @@
   window.CameraControls = CameraControls;
 
   console.log(
-    "Little World CameraControls V4 registered ❤️"
+    "Little World CameraControls V5 registered ❤️"
   );
 
 })();
